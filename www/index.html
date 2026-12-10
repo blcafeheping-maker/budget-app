@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>記帳本</title>
+<style>
+:root{--pink:#FFECF5;--pink-line:#F4A6C8;--blue:#C4E1FF;--deep:#B0306F;--dark:#4A1430;--ink:#1F2430;--muted:#5B6575;--bg:#F5F9FD;--line:#DCE7F2;--soft:#EAF1F8}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,"Noto Sans TC","PingFang TC",sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+#app{max-width:520px;margin:0 auto;min-height:100%;padding-bottom:84px}
+.top{background:var(--pink);color:var(--dark);padding:calc(env(safe-area-inset-top) + 20px) 20px 52px}
+.top .lbl{font-size:14px;opacity:.85}
+.top .big{font-size:36px;font-weight:700;margin:4px 0}
+.track{height:8px;background:rgba(255,255,255,.7);border-radius:4px;margin-top:8px;overflow:hidden}
+.track>div{height:8px;background:var(--deep);border-radius:4px}
+.quick{margin:-32px 16px 0;background:#fff;border-radius:16px;padding:12px 6px;display:grid;grid-template-columns:repeat(4,1fr);box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.quick button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;padding:4px 0}
+.quick .ic{width:44px;height:44px;border-radius:14px;background:var(--blue);color:var(--deep);display:flex;align-items:center;justify-content:center}
+h2{font-size:17px;margin:20px 16px 10px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font-size:13px;font-weight:400;color:var(--deep)}
+.card{background:#fff;border-radius:16px;margin:0 16px 10px;padding:14px 16px}
+.row{display:flex;align-items:center;gap:12px;background:#fff;border-radius:14px;margin:0 16px 8px;padding:12px 14px}
+.tag{width:40px;height:40px;border-radius:12px;background:var(--pink);color:var(--deep);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0}
+.grow{flex:1;min-width:0}
+.name{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:12px;color:var(--muted)}
+.amt{font-weight:700}
+.amt.in{color:#1F6E3A}
+.empty{text-align:center;color:var(--muted);padding:40px 20px;font-size:14px}
+.hdr{display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top) + 12px) 8px 8px}
+.hdr h1{font-size:18px;margin:0;flex:1}
+.iconbtn{width:44px;height:44px;border:0;background:none;display:flex;align-items:center;justify-content:center;border-radius:12px}
+.seg{display:flex;background:var(--line);border-radius:10px;padding:3px;font-size:13px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:8px;color:var(--muted)}
+.seg button.on{background:#fff;color:var(--ink);font-weight:700}
+.amount-in{width:100%;border:0;font-size:34px;font-weight:700;color:var(--deep);background:transparent;outline:none}
+.cats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 16px}
+.cats button{height:48px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:13px;padding:0 2px}
+.cats button.on{border:2px solid var(--deep);background:var(--pink);color:var(--dark);font-weight:700}
+.field{display:flex;align-items:center;gap:12px;min-height:52px;border-bottom:1px solid var(--soft);font-size:14px}
+.field:last-child{border-bottom:0}
+.field span{width:56px;color:var(--muted);flex-shrink:0}
+.field input,.field select{flex:1;border:0;outline:none;background:transparent;font-size:15px;min-width:0}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border-radius:14px;border:1.5px solid var(--pink-line);background:var(--pink);color:var(--dark);font-size:16px;font-weight:700}
+.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:500}
+.btn.danger{background:#fff;border:1px solid #E8B4C8;color:var(--deep);font-weight:500}
+.pad{padding:12px 16px}
+.nav{position:fixed;left:0;right:0;bottom:0;height:calc(72px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;z-index:5}
+.nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--muted)}
+.nav button.on{color:var(--deep);font-weight:700}
+.nav .fab{width:52px;height:52px;border-radius:26px;background:var(--pink);border:1.5px solid var(--pink-line);color:var(--dark);margin:0 auto;justify-content:center}
+.scanbox{position:relative;background:#141821;margin:0 16px;border-radius:16px;overflow:hidden;aspect-ratio:3/4}
+.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+.scanbox .frame{position:absolute;inset:18% 8%;border:3px solid var(--blue);border-radius:14px}
+.hint{text-align:center;color:var(--muted);font-size:13px;padding:10px 20px}
+.pill{display:inline-block;background:var(--blue);color:#1F4E79;border-radius:6px;padding:1px 6px;font-size:12px}
+.field input.chk,.chk{flex:none;width:22px;height:22px;accent-color:var(--deep)}
+.legend{display:flex;flex-direction:column;gap:7px;font-size:13px;flex:1}
+.legend div{display:flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.bars{height:130px;display:flex;align-items:flex-end;gap:12px}
+.bars>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;display:none;max-width:90%}
+textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast"></div>
+<input id="csvfile" type="file" style="display:none">
+<input id="backupfile" type="file" accept=".json,application/json" style="display:none">
+<script src="jsQR.js"></script>
+<script src="parse.js"></script>
+<script>
+'use strict';
+// ---------- 資料 ----------
+var DEFAULT_CATS = ['餐飲食品', '交通', '日用品', '服飾', '娛樂', '醫療', '居家', '教育', '3C', '其他'];
+var DEFAULT_RULES = '全聯=餐飲食品\n家樂福=餐飲食品\n統一超商=餐飲食品\n7-ELEVEN=餐飲食品\n全家=餐飲食品\n萊爾富=餐飲食品\n來來=餐飲食品\n屈臣氏=日用品\n康是美=日用品\n寶雅=日用品\n中油=交通\n台塑=交通\n大車隊=交通\n';
+function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('儲存失敗：' + e.message); } }
+var S = {
+  entries: load('entries', []),
+  cats: load('cats', DEFAULT_CATS),
+  rules: load('rules', DEFAULT_RULES),
+  budget: load('budget', 20000),
+  carrier: load('carrier', ''),
+  lastCloud: load('lastCloud', '')
+};
+function persist() { save('entries', S.entries); save('cats', S.cats); save('rules', S.rules); save('budget', S.budget); save('carrier', S.carrier); save('lastCloud', S.lastCloud); }
+
+var view = 'home', draft = null, pending = null, scanState = null, period = 'month';
+
+// ---------- 小工具 ----------
+function $(s) { return document.querySelector(s); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function money(n) { return Math.round(n).toLocaleString('zh-TW'); }
+function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function ym(d) { return d.slice(0, 7); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function toast(msg) { var t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { t.style.display = 'none'; }, 2600); }
+function catOf(store) {
+  var lines = S.rules.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    var p = lines[i].split('=');
+    if (p.length === 2 && p[0].trim() && store && store.toUpperCase().indexOf(p[0].trim().toUpperCase()) >= 0) return p[1].trim();
+  }
+  return '其他';
+}
+var ICON = {
+  plus: '<path d="M12 5v14M5 12h14"/>', scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  home: '<path d="M3 11 12 4l9 7v9H3z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', back: '<path d="M15 5l-7 7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'
+};
+function ic(n, s) { return '<svg width="' + (s || 22) + '" height="' + (s || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' + ICON[n] + '</svg>'; }
+
+// ---------- 畫面 ----------
+function go(v, opt) {
+  if (scanState && v !== 'scan') stopScan();
+  if (v !== 'home' && view === 'home') history.pushState({ v: v }, '');
+  if (v === 'home' && view !== 'home' && history.state) history.back();
+  view = v;
+  if (v === 'add') draft = opt || { id: null, type: 'out', amount: '', cat: S.cats[0], item: '', store: '', date: today(), note: '', source: 'manual' };
+  render();
+  window.scrollTo(0, 0);
+  if (v === 'scan') startScan();
+}
+
+function nav() {
+  function b(v, icon, label) { return '<button class="' + (view === v ? 'on' : '') + '" onclick="go(\'' + v + '\')">' + ic(icon) + label + '</button>'; }
+  return '<nav class="nav">' + b('home', 'home', '首頁') + b('analysis', 'chart', '分析') +
+    '<button class="fab" aria-label="新增記帳" onclick="go(\'add\')">' + ic('plus', 26) + '</button>' +
+    b('cloud', 'cloud', '雲端發票') + b('settings', 'user', '設定') + '</nav>';
+}
+
+function entryRow(e) {
+  var src = { manual: '手動', paper: '紙本發票', cloud: '雲端發票' }[e.source] || '';
+  return '<div class="row" onclick="editEntry(\'' + e.id + '\')"><div class="tag">' + esc((e.cat || '其')[0]) + '</div><div class="grow"><div class="name">' + esc(e.store || e.item || e.cat) + '</div><div class="meta">' +
+    esc(e.cat) + '・' + src + '・' + e.date.slice(5).replace('-', '/') + (e.item && e.store ? '・' + esc(e.item) : '') + '</div></div><div class="amt' + (e.type === 'in' ? ' in' : '') + '">' + (e.type === 'in' ? '+' : '-') + money(e.amount) + '</div></div>';
+}
+
+function renderHome() {
+  var m = ym(today());
+  var spent = S.entries.filter(function (e) { return e.type === 'out' && ym(e.date) === m; }).reduce(function (a, e) { return a + e.amount; }, 0);
+  var pct = Math.min(100, S.budget ? spent / S.budget * 100 : 0);
+  var list = S.entries.slice().sort(function (a, b) { return b.date < a.date ? -1 : b.date > a.date ? 1 : 0; }).slice(0, 30);
+  return '<div class="top"><div class="lbl">' + (new Date().getMonth() + 1) + ' 月支出</div><div class="big">NT$ ' + money(spent) + '</div>' +
+    '<div class="lbl">預算 NT$ ' + money(S.budget) + '・' + (S.budget - spent >= 0 ? '剩 NT$ ' + money(S.budget - spent) : '超出 NT$ ' + money(spent - S.budget)) + '</div>' +
+    '<div class="track"><div style="width:' + pct + '%"></div></div></div>' +
+    '<div class="quick"><button onclick="go(\'add\')"><span class="ic">' + ic('plus') + '</span>手動記帳</button><button onclick="go(\'scan\')"><span class="ic">' + ic('scan') + '</span>掃描發票</button>' +
+    '<button onclick="go(\'cloud\')"><span class="ic">' + ic('cloud') + '</span>雲端發票</button><button onclick="go(\'analysis\')"><span class="ic">' + ic('chart') + '</span>分析</button></div>' +
+    '<h2>最近紀錄</h2>' + (list.length ? list.map(entryRow).join('') : '<div class="empty">還沒有紀錄，按下方 ＋ 開始記帳</div>') + nav();
+}
+
+function renderAdd() {
+  var d = draft;
+  var cats = S.cats.map(function (c) { return '<button class="' + (d.cat === c ? 'on' : '') + '" onclick="draftSet(\'cat\',' + JSON.stringify(c).replace(/"/g, '&quot;') + ')">' + esc(c) + '</button>'; }).join('') +
+    '<button onclick="addCat()">自訂＋</button>';
+  return '<div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>' + (d.id ? '編輯紀錄' : '新增記帳') + '</h1>' +
+    '<div class="seg"><button class="' + (d.type === 'out' ? 'on' : '') + '" onclick="draftSet(\'type\',\'out\')">支出</button><button class="' + (d.type === 'in' ? 'on' : '') + '" onclick="draftSet(\'type\',\'in\')">收入</button></div></div>' +
+    '<div class="card"><label class="meta" for="amt">金額</label><input id="amt" class="amount-in" inputmode="decimal" placeholder="0" value="' + esc(d.amount) + '" oninput="draft.amount=this.value"></div>' +
+    '<h2>分類</h2><div class="cats">' + cats + '</div>' +
+    '<div class="card" style="margin-top:14px;padding:2px 16px">' +
+    '<label class="field"><span>品項</span><input value="' + esc(d.item) + '" placeholder="例：鮮奶、吐司" oninput="draft.item=this.value"></label>' +
+    '<label class="field"><span>商店</span><input value="' + esc(d.store) + '" placeholder="選填" oninput="draft.store=this.value"></label>' +
+    '<label class="field"><span>日期</span><input type="date" value="' + esc(d.date) + '" oninput="draft.date=this.value"></label>' +
+    '<label class="field"><span>備註</span><input value="' + esc(d.note) + '" placeholder="選填" oninput="draft.note=this.value"></label></div>' +
+    (d.id ? '' : '<div class="pad" style="padding-bottom:0"><button class="btn ghost" onclick="go(\'scan\')">' + ic('scan', 20) + '掃發票自動帶入</button></div>') +
+    '<div class="pad"><button class="btn" onclick="saveDraft()">儲存</button></div>' +
+    (d.id ? '<div class="pad" style="padding-top:0"><button class="btn danger" onclick="delEntry()">' + ic('trash', 18) + '刪除這筆</button></div>' : '');
+}
+function draftSet(k, v) { draft[k] = v; render(); }
+function addCat() {
+  var n = prompt('新分類名稱');
+  if (n && n.trim() && S.cats.indexOf(n.trim()) < 0) { S.cats.push(n.trim()); draft.cat = n.trim(); persist(); render(); }
+}
+function saveDraft() {
+  var a = parseFloat(String(draft.amount).replace(/,/g, ''));
+  if (!(a > 0)) { toast('請輸入金額'); return; }
+  draft.amount = a;
+  if (draft.id) S.entries = S.entries.map(function (e) { return e.id === draft.id ? draft : e; });
+  else { draft.id = uid(); S.entries.push(draft); }
+  persist(); toast('已儲存'); go('home');
+}
+function editEntry(id) { var e = S.entries.filter(function (x) { return x.id === id; })[0]; if (e) go('add', JSON.parse(JSON.stringify(e))); }
+function delEntry() { if (confirm('確定刪除這筆紀錄？')) { S.entries = S.entries.filter(function (e) { return e.id !== draft.id; }); persist(); go('home'); } }
+
+// ---------- 掃描紙本發票 ----------
+function renderScan() {
+  var r = scanState && scanState.result;
+  var body;
+  if (r) {
+    var items = r.items.map(function (i) { return '<div style="display:flex;justify-content:space-between;font-size:14px;padding:3px 0"><span>' + esc(i.name) + ' ×' + i.qty + '</span><span>' + money(i.price * i.qty) + '</span></div>'; }).join('');
+    var dup = S.entries.some(function (e) { return e.invNo === r.invNo; });
+    body = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">辨識成功</b><span class="meta">' + r.invNo.slice(0, 2) + '-' + r.invNo.slice(2) + '</span></div>' +
+      '<div class="meta" style="margin:6px 0 10px">' + r.date + '・賣方統編 ' + r.seller + '</div>' +
+      (items || '<div class="meta">這張發票的 QR code 沒有品項明細</div>') +
+      (r.items.length < r.itemCount ? '<div class="meta" style="padding-top:4px">共 ' + r.itemCount + ' 項，右側 QR code 的品項' + (scanState.right ? '已讀取' : '尚未讀到，可對準右側再掃') + '</div>' : '') +
+      '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--soft);margin-top:8px;padding-top:8px;font-weight:700"><span>總計</span><span>NT$ ' + money(r.total) + '</span></div>' +
+      (dup ? '<div style="color:var(--deep);font-size:13px;margin-top:8px">這張發票已經記過了</div>' : '') + '</div>' +
+      '<div class="card" style="padding:2px 16px"><label class="field"><span>商店</span><input id="scanStore" placeholder="例：全聯" value="' + esc(scanState.store || '') + '" oninput="scanState.store=this.value"></label>' +
+      '<label class="field"><span>分類</span><select id="scanCat" onchange="scanState.cat=this.value">' + S.cats.map(function (c) { return '<option' + (c === scanState.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="pad" style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" onclick="rescan()">重掃</button><button class="btn" style="flex:2" onclick="saveScan()">' + (dup ? '仍要存入' : '存入帳本') + '</button></div>';
+  } else {
+    body = '<div class="scanbox"><video id="video" playsinline muted></video><div class="frame"></div></div><div class="hint" id="scanhint">將發票左側的 QR code 放入框內</div>';
+  }
+  return '<div class="hdr"><button class="iconbtn" aria-label="關閉" onclick="go(\'home\')">' + ic('close') + '</button><h1>掃描紙本發票</h1></div>' + body;
+}
+function startScan() {
+  scanState = { result: null, right: null, stream: null, timer: null, store: '', cat: S.cats[0] };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('#scanhint').textContent = '這台裝置不支援相機'; return; }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (stream) {
+    if (!scanState || view !== 'scan') { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    scanState.stream = stream;
+    var v = $('#video'); v.srcObject = stream; v.play();
+    var c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+    scanState.timer = setInterval(function () {
+      if (!v.videoWidth) return;
+      var sc = Math.min(1, 1280 / v.videoWidth); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc); ctx.drawImage(v, 0, 0, c.width, c.height);
+      var code = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+      if (!code) return;
+      var text = InvoiceParse.bytesToQRText(new Uint8Array(code.binaryData));
+      if (InvoiceParse.isRightQR(text)) { scanState.rightText = text; $('#scanhint').textContent = '已讀到右側，請對準左側的 QR code'; return; }
+      var r = InvoiceParse.parseLeftQR(text);
+      if (!r) return;
+      if (scanState.rightText) { scanState.right = true; r.items = r.items.concat(InvoiceParse.parseRightQR(scanState.rightText, r.encFlag)); }
+      scanState.result = r;
+      scanState.cat = r.items.length ? S.cats[0] : '其他';
+      stopScan(true); render();
+    }, 250);
+  }).catch(function (e) { var h = $('#scanhint'); if (h) h.textContent = '無法開啟相機：' + e.message + '（請在手機設定允許相機權限）'; });
+}
+function stopScan(keep) {
+  if (!scanState) return;
+  clearInterval(scanState.timer);
+  if (scanState.stream) scanState.stream.getTracks().forEach(function (t) { t.stop(); });
+  scanState.stream = null;
+  if (!keep) scanState = null;
+}
+function rescan() { stopScan(); go('scan'); }
+function saveScan() {
+  var r = scanState.result;
+  var store = (scanState.store || '').trim();
+  var cat = scanState.cat || (store ? catOf(store) : '其他');
+  S.entries.push({ id: uid(), type: 'out', amount: r.total, cat: cat, item: r.items.map(function (i) { return i.name; }).join('、'), store: store, date: r.date, note: '', source: 'paper', invNo: r.invNo });
+  persist(); toast('已存入帳本'); scanState = null; go('home');
+}
+
+// ---------- 雲端發票 ----------
+var MOF_URL = 'https://www.einvoice.nat.gov.tw/';
+function renderCloud() {
+  var head = '<div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>雲端發票匯入</h1></div>';
+  if (pending) {
+    var total = pending.filter(function (p) { return p.pick; }).reduce(function (a, p) { return a + p.total; }, 0);
+    var n = pending.filter(function (p) { return p.pick; }).length;
+    return head + '<h2>新發票 ' + pending.length + ' 張，待確認<small onclick="pickAll()">全選</small></h2><div class="card" style="padding:4px 14px">' +
+      pending.map(function (p, i) {
+        return '<div class="field" style="min-height:62px"><input type="checkbox" class="chk" ' + (p.pick ? 'checked' : '') + ' onchange="pending[' + i + '].pick=this.checked;render()" aria-label="選取">' +
+          '<div class="grow"><div class="name">' + esc(p.store || p.invNo) + '</div><div class="meta"><select style="border:0;background:var(--blue);color:#1F4E79;border-radius:6px;font-size:12px" onchange="pending[' + i + '].cat=this.value">' +
+          S.cats.map(function (c) { return '<option' + (c === p.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select> ' + p.date.slice(5).replace('-', '/') + '</div></div><b>' + money(p.total) + '</b></div>';
+      }).join('') + '</div><div class="pad"><button class="btn" onclick="commitCloud()">加入帳本（' + n + ' 筆，NT$ ' + money(total) + '）</button></div>' +
+      '<div class="pad" style="padding-top:0"><button class="btn ghost" onclick="pending=null;render()">取消</button></div>';
+  }
+  return head + '<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div class="tag" style="background:var(--blue)">' + ic('cloud') + '</div><div class="grow">' +
+    '<label class="meta" for="carrier">手機條碼載具</label><input id="carrier" style="border:0;outline:none;font-size:15px;font-weight:700;width:100%;background:transparent" placeholder="/ABC+123" value="' + esc(S.carrier) + '" onchange="S.carrier=this.value.trim().toUpperCase();persist()">' +
+    '<div class="meta">上次更新：' + (S.lastCloud || '尚未更新') + '</div></div></div>' +
+    '<button class="btn" onclick="cloudUpdate()">' + ic('cloud', 20) + '雲端發票更新</button></div>' +
+    '<div class="card meta" style="line-height:1.7">按「雲端發票更新」後：<br>1. 開啟財政部電子發票平台，用手機條碼和驗證碼登入<br>2. 到「載具消費明細」查詢並下載 CSV<br>3. 回到這裡，選剛下載的 CSV 檔，就會自動去除重複並分類</div>' +
+    '<div class="pad"><button class="btn ghost" onclick="$(\'#csvfile\').click()">直接選擇 CSV 檔匯入</button></div>' + nav();
+}
+function cloudUpdate() {
+  if (S.carrier && navigator.clipboard) navigator.clipboard.writeText(S.carrier).catch(function () {});
+  location.href = MOF_URL;
+  setTimeout(function () { toast(S.carrier ? '已複製手機條碼，登入後下載 CSV 再回來' : '登入後下載 CSV 再回來'); }, 300);
+  cloudUpdate.waiting = true;
+}
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && cloudUpdate.waiting && view === 'cloud' && !pending) { cloudUpdate.waiting = false; setTimeout(function () { if (confirm('下載好 CSV 了嗎？現在選擇檔案匯入')) $('#csvfile').click(); }, 400); }
+});
+$('#csvfile').addEventListener('change', function () {
+  var f = this.files[0]; this.value = '';
+  if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    var buf = new Uint8Array(rd.result), text = new TextDecoder('utf-8').decode(buf);
+    if (text.indexOf('�') >= 0) { try { text = new TextDecoder('big5').decode(buf); } catch (e) {} }
+    var rows = InvoiceParse.parseCloudCSV(text);
+    var have = {}; S.entries.forEach(function (e) { if (e.invNo) have[e.invNo] = 1; });
+    var fresh = rows.filter(function (r) { return !have[r.invNo]; });
+    if (!rows.length) { toast('讀不到發票資料，請確認是財政部下載的 CSV'); return; }
+    if (!fresh.length) { toast('這個檔案的 ' + rows.length + ' 張發票都已經記過了'); return; }
+    pending = fresh.map(function (r) { r.cat = catOf(r.store); r.pick = true; return r; });
+    if (view !== 'cloud') view = 'cloud';
+    render();
+  };
+  rd.readAsArrayBuffer(f);
+});
+function pickAll() { pending.forEach(function (p) { p.pick = true; }); render(); }
+function commitCloud() {
+  var n = 0;
+  pending.forEach(function (p) {
+    if (!p.pick) return; n++;
+    S.entries.push({ id: uid(), type: 'out', amount: p.total, cat: p.cat, item: p.items.map(function (i) { return i.name; }).join('、'), store: p.store, date: p.date, note: '', source: 'cloud', invNo: p.invNo });
+  });
+  var d = new Date(); S.lastCloud = (d.getMonth() + 1) + '/' + d.getDate();
+  pending = null; persist(); toast('已加入 ' + n + ' 筆'); go('home');
+}
+
+// ---------- 分析 ----------
+var COLORS = ['#F27BB6', '#9CCBFF', '#3A78B8', '#FFB3D6', '#7A8597', '#B0306F', '#C9D2DC', '#5E9FE0'];
+function renderAnalysis() {
+  var now = new Date(), key = period === 'year' ? String(now.getFullYear()) : ym(today());
+  var outs = S.entries.filter(function (e) { return e.type === 'out' && e.date.indexOf(key) === 0; });
+  var total = outs.reduce(function (a, e) { return a + e.amount; }, 0);
+  var byCat = {}; outs.forEach(function (e) { byCat[e.cat] = (byCat[e.cat] || 0) + e.amount; });
+  var cats = Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; });
+  var acc = 0, circles = '', legend = '';
+  cats.forEach(function (c, i) {
+    var p = byCat[c] / total * 100, col = COLORS[i % COLORS.length];
+    circles += '<circle cx="21" cy="21" r="15.915" fill="none" stroke="' + col + '" stroke-width="6" stroke-dasharray="' + p + ' ' + (100 - p) + '" stroke-dashoffset="' + (25 - acc) + '"/>';
+    legend += '<div><span class="dot" style="background:' + col + '"></span><span class="grow">' + esc(c) + '</span><span class="meta">' + Math.round(p) + '%・' + money(byCat[c]) + '</span></div>';
+    acc += p;
+  });
+  // 近 6 個月
+  var months = [];
+  for (var k = 5; k >= 0; k--) { var d = new Date(now.getFullYear(), now.getMonth() - k, 1); months.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
+  var mv = months.map(function (m) { return S.entries.filter(function (e) { return e.type === 'out' && ym(e.date) === m; }).reduce(function (a, e) { return a + e.amount; }, 0); });
+  var max = Math.max.apply(null, mv.concat([1]));
+  var bars = months.map(function (m, i) {
+    return '<div><span>' + (mv[i] >= 1000 ? (mv[i] / 1000).toFixed(1) + 'k' : money(mv[i])) + '</span><div style="width:100%;border-radius:6px 6px 2px 2px;height:' + Math.max(2, Math.round(mv[i] / max * 84)) + 'px;background:' + (i === 5 ? '#F27BB6' : '#C4E1FF') + '"></div><span>' + parseInt(m.slice(5), 10) + '月</span></div>';
+  }).join('');
+  // 商店
+  var bs = {}; outs.forEach(function (e) { if (e.store) { bs[e.store] = bs[e.store] || { n: 0, a: 0 }; bs[e.store].n++; bs[e.store].a += e.amount; } });
+  var st = Object.keys(bs).sort(function (a, b) { return bs[b].a - bs[a].a; }).slice(0, 5);
+  var smax = st.length ? bs[st[0]].a : 1;
+  var stores = st.map(function (s) {
+    return '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + esc(s) + '</span><span class="meta">' + bs[s].n + ' 次・NT$ ' + money(bs[s].a) + '</span></div><div style="height:6px;background:var(--soft);border-radius:3px;margin-top:4px"><div style="height:6px;border-radius:3px;background:#F27BB6;width:' + (bs[s].a / smax * 100) + '%"></div></div></div>';
+  }).join('');
+  return '<div class="hdr" style="padding-left:16px"><h1>消費分析</h1><div class="seg"><button class="' + (period === 'month' ? 'on' : '') + '" onclick="period=\'month\';render()">本月</button><button class="' + (period === 'year' ? 'on' : '') + '" onclick="period=\'year\';render()">今年</button></div></div>' +
+    (total ? '<div class="card" style="display:flex;gap:16px;align-items:center"><div style="position:relative;width:130px;height:130px;flex-shrink:0"><svg width="130" height="130" viewBox="0 0 42 42" role="img" aria-label="支出分類比例">' + circles + '</svg>' +
+      '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><span class="meta" style="font-size:11px">' + (period === 'year' ? '今年' : '本月') + '</span><b>' + money(total) + '</b></div></div><div class="legend">' + legend + '</div></div>'
+      : '<div class="card empty">這段期間還沒有支出紀錄</div>') +
+    '<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">近 6 個月支出</b><span class="meta">月平均 NT$ ' + money(mv.reduce(function (a, b) { return a + b; }, 0) / 6) + '</span></div><div class="bars" style="margin-top:12px">' + bars + '</div></div>' +
+    (stores ? '<div class="card"><b style="font-size:14px">最常消費的商店</b>' + stores + '</div>' : '') + nav();
+}
+
+// ---------- 設定 ----------
+function renderSettings() {
+  return '<div class="hdr" style="padding-left:16px"><h1>設定</h1></div>' +
+    '<div class="card" style="padding:2px 16px"><label class="field"><span>月預算</span><input inputmode="numeric" value="' + S.budget + '" onchange="S.budget=parseFloat(this.value)||0;persist()"></label></div>' +
+    '<h2>分類</h2><div class="card">' + S.cats.map(function (c, i) { return '<div style="display:flex;align-items:center;justify-content:space-between;min-height:40px"><span>' + esc(c) + '</span><button class="iconbtn" style="width:40px;height:40px;color:var(--muted)" aria-label="刪除分類 ' + esc(c) + '" onclick="delCat(' + i + ')">' + ic('trash', 18) + '</button></div>'; }).join('') +
+    '<button class="btn ghost" style="height:44px;margin-top:6px" onclick="addCatS()">新增分類</button></div>' +
+    '<h2>自動分類規則</h2><div class="card"><div class="meta" style="margin-bottom:8px">每行一條：商店關鍵字=分類</div><textarea onchange="S.rules=this.value;persist();toast(\'已儲存規則\')">' + esc(S.rules) + '</textarea></div>' +
+    '<h2>備份</h2><div class="card" style="display:flex;flex-direction:column;gap:8px"><button class="btn ghost" onclick="exportData()">匯出備份檔</button><button class="btn ghost" onclick="$(\'#backupfile\').click()">從備份檔還原</button>' +
+    '<div class="meta">共 ' + S.entries.length + ' 筆紀錄。重裝 app 前請先匯出備份。</div></div>' + nav();
+}
+function delCat(i) { if (S.cats.length > 1 && confirm('刪除分類「' + S.cats[i] + '」？已記錄的資料不受影響')) { S.cats.splice(i, 1); persist(); render(); } }
+function addCatS() { var n = prompt('新分類名稱'); if (n && n.trim() && S.cats.indexOf(n.trim()) < 0) { S.cats.push(n.trim()); persist(); render(); } }
+function exportData() {
+  var text = JSON.stringify({ v: 1, entries: S.entries, cats: S.cats, rules: S.rules, budget: S.budget, carrier: S.carrier }, null, 1);
+  var name = '記帳備份-' + today() + '.json';
+  var P = window.Capacitor && window.Capacitor.Plugins;
+  if (P && P.Filesystem && P.Share) {
+    P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' })
+      .then(function (r) { return P.Share.share({ title: name, files: [r.uri] }); })
+      .catch(function (e) { if (!/cancel/i.test(e.message || '')) toast('匯出失敗：' + e.message); });
+    return;
+  }
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click();
+}
+$('#backupfile').addEventListener('change', function () {
+  var f = this.files[0]; this.value = ''; if (!f) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      var d = JSON.parse(rd.result);
+      if (!Array.isArray(d.entries)) throw new Error('格式不符');
+      if (!confirm('還原會取代目前的 ' + S.entries.length + ' 筆紀錄，確定？')) return;
+      S.entries = d.entries; S.cats = d.cats || S.cats; S.rules = d.rules || S.rules; S.budget = d.budget || S.budget; S.carrier = d.carrier || S.carrier;
+      persist(); toast('已還原 ' + S.entries.length + ' 筆'); go('home');
+    } catch (e) { toast('還原失敗：' + e.message); }
+  };
+  rd.readAsText(f);
+});
+
+// ---------- 主迴圈 ----------
+function render() {
+  var html = { home: renderHome, add: renderAdd, scan: renderScan, cloud: renderCloud, analysis: renderAnalysis, settings: renderSettings }[view]();
+  $('#app').innerHTML = html;
+}
+window.addEventListener('popstate', function () { if (view !== 'home') { pending = null; go('home'); } });
+render();
+</script>
+</body>
+</html>
