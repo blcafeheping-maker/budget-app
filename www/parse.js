@@ -70,13 +70,86 @@
     return parseItems(text.slice(2).split(':'), encFlag);
   }
 
-  // 財政部載具消費明細 CSV：M|...（發票）與 D|...（品項）
+  // 公司名稱縮短：好市多股份有限公司新莊分公司 → 好市多 新莊
+  var FOREIGN = /^(新加坡商|香港商|英屬維京群島商|英屬開曼群島商|開曼群島商|薩摩亞商|塞席爾商|美商|日商|英商|德商|法商|荷蘭商|韓商|澳商|馬來西亞商|瑞士商|加拿大商)/;
+  function shortStore(name) {
+    var n = String(name || '').trim();
+    if (!n) return n;
+    n = n.replace(FOREIGN, '');
+    var m = n.match(/^(.*?)(股份)?有限公司(.*)$/);
+    if (!m || !m[1]) return n;
+    var branch = m[3].replace(/分公司$/, '').replace(/^(台灣|臺灣)$/, '').trim();
+    return branch ? m[1] + ' ' + branch : m[1];
+  }
+
+  // 一行 CSV（支援雙引號）
+  function splitCSVLine(line) {
+    var out = [], cur = '', q = false;
+    for (var i = 0; i < line.length; i++) {
+      var c = line[i];
+      if (q) {
+        if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (c === '"') q = false;
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function toDate(v) {
+    v = String(v || '').trim();
+    if (/^\d{8}$/.test(v)) return v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6, 8);
+    var p = v.split(/[\/-]/);
+    if (p.length === 3 && /^\d{4}$/.test(p[0])) return p[0] + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[2]).slice(-2);
+    if (p.length === 3 && /^\d{3}$/.test(p[0])) return (parseInt(p[0], 10) + 1911) + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[2]).slice(-2);
+    return null;
+  }
+
+  // 財政部載具消費明細 CSV（有欄位名稱的新格式）：一行一個品項，依發票號碼合併
+  function parseHeaderCSV(lines, h) {
+    var col = function (name) { return h.indexOf(name); };
+    var cInv = col('發票號碼'), cDate = col('發票日期'), cAmt = col('發票金額'), cStatus = col('發票狀態'),
+      cStore = col('賣方名稱'), cName = col('消費明細_品名'), cQty = col('消費明細_數量'), cItemAmt = col('消費明細_金額');
+    var map = {}, order = [];
+    lines.forEach(function (line) {
+      var f = splitCSVLine(line);
+      var inv = (f[cInv] || '').replace('-', '');
+      if (!/^[A-Z]{2}\d{8}$/.test(inv)) return;          // 說明文字、隱碼（作廢／捐贈）都略過
+      if (cStatus >= 0 && /作廢/.test(f[cStatus] || '')) return;
+      var date = toDate(f[cDate]);
+      if (!date) return;
+      var amt = parseFloat(f[cAmt]);
+      if (isNaN(amt) && cItemAmt >= 0) amt = parseFloat(f[cItemAmt]);
+      if (!map[inv]) {
+        order.push(inv);
+        var full = cStore >= 0 ? f[cStore] : '';
+        map[inv] = { invNo: inv, date: date, store: shortStore(full), storeFull: full, total: 0, items: [] };
+      }
+      var r = map[inv];
+      if (!isNaN(amt)) r.total += amt;
+      var nm = cName >= 0 ? f[cName] : '';
+      if (nm) r.items.push({ name: nm, qty: parseFloat(f[cQty]) || 1, price: isNaN(amt) ? 0 : amt });
+    });
+    return order.map(function (k) { var r = map[k]; r.total = Math.round(r.total * 100) / 100; return r; });
+  }
+
   function parseCloudCSV(text) {
-    var lines = text.replace(/^﻿/, '').split(/\r?\n/);
+    var lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
+    for (var i = 0; i < Math.min(lines.length, 5); i++) {
+      var h = splitCSVLine(lines[i]);
+      if (h.indexOf('發票號碼') >= 0) return parseHeaderCSV(lines.slice(i + 1), h);
+    }
+    return parseLegacyCSV(lines);
+  }
+
+  // 舊格式：M|...（發票）與 D|...（品項）
+  function parseLegacyCSV(lines) {
     var map = {};
     var order = [];
     lines.forEach(function (line) {
-      if (!line.trim()) return;
       var sep = line.indexOf('|') >= 0 ? '|' : ',';
       var f = line.split(sep).map(function (s) { return s.trim().replace(/^"|"$/g, ''); });
       var invIdx = -1;
@@ -92,24 +165,20 @@
       }
       var date = null, total = null;
       f.forEach(function (v, k) {
-        if (!date && /^\d{8}$/.test(v) && /^(19|20)/.test(v)) date = v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6, 8);
-        else if (!date && /^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}$/.test(v)) {
-          var p = v.split(/[\/-]/); date = p[0] + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[2]).slice(-2);
-        }
-        if (k > invIdx && total === null && /^\d+(\.\d+)?$/.test(v)) total = parseFloat(v);
+        if (!date) date = toDate(v) && /^(19|20)\d{2}/.test(v) ? toDate(v) : null;
+        if (k > invIdx && total === null && /^-?\d+(\.\d+)?$/.test(v)) total = parseFloat(v);
       });
-      // 店名：發票號碼前一欄；若是統編（8 碼數字）就再往前
       var store = '';
       for (var j = invIdx - 1; j >= 0; j--) {
         if (f[j] && !/^\d+$/.test(f[j]) && f[j] !== 'M' && !/^\d{4}[\/-]/.test(f[j])) { store = f[j]; break; }
       }
       if (!map[invNo]) order.push(invNo);
-      map[invNo] = { invNo: invNo, date: date, store: store, total: total || 0, items: [] };
+      map[invNo] = { invNo: invNo, date: date, store: shortStore(store), storeFull: store, total: total || 0, items: [] };
     });
     return order.map(function (k) { return map[k]; }).filter(function (r) { return r.date; });
   }
 
-  var api = { bytesToQRText: bytesToQRText, isLeftQR: isLeftQR, isRightQR: isRightQR, parseLeftQR: parseLeftQR, parseRightQR: parseRightQR, parseCloudCSV: parseCloudCSV };
+  var api = { bytesToQRText: bytesToQRText, isLeftQR: isLeftQR, isRightQR: isRightQR, parseLeftQR: parseLeftQR, parseRightQR: parseRightQR, parseCloudCSV: parseCloudCSV, shortStore: shortStore };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.InvoiceParse = api;
 })(this);

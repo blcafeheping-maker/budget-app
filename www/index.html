@@ -77,7 +77,7 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 'use strict';
 // ---------- 資料 ----------
 var DEFAULT_CATS = ['餐飲食品', '交通', '日用品', '服飾', '娛樂', '醫療', '居家', '教育', '3C', '其他'];
-var DEFAULT_RULES = '全聯=餐飲食品\n家樂福=餐飲食品\n統一超商=餐飲食品\n7-ELEVEN=餐飲食品\n全家=餐飲食品\n萊爾富=餐飲食品\n來來=餐飲食品\n屈臣氏=日用品\n康是美=日用品\n寶雅=日用品\n中油=交通\n台塑=交通\n大車隊=交通\n';
+var DEFAULT_RULES = '全聯=餐飲食品\n家樂福=餐飲食品\n統一超商=餐飲食品\n7-ELEVEN=餐飲食品\n全家=餐飲食品\n萊爾富=餐飲食品\n來來=餐飲食品\n好市多=餐飲食品\nCOSTCO=餐飲食品\n屈臣氏=日用品\n康是美=日用品\n寶雅=日用品\n中油=交通\n台塑=交通\n大車隊=交通\n';
 function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('儲存失敗：' + e.message); } }
 var S = {
@@ -90,7 +90,7 @@ var S = {
 };
 function persist() { save('entries', S.entries); save('cats', S.cats); save('rules', S.rules); save('budget', S.budget); save('carrier', S.carrier); save('lastCloud', S.lastCloud); }
 
-var view = 'home', draft = null, pending = null, scanState = null, period = 'month';
+var view = 'home', draft = null, pending = null, scanState = null, period = 'month', stack = [], lastBack = 0;
 
 // ---------- 小工具 ----------
 function $(s) { return document.querySelector(s); }
@@ -119,10 +119,9 @@ function ic(n, s) { return '<svg width="' + (s || 22) + '" height="' + (s || 22)
 // ---------- 畫面 ----------
 function go(v, opt) {
   if (scanState && v !== 'scan') stopScan();
-  if (v !== 'home' && view === 'home') history.pushState({ v: v }, '');
-  if (v === 'home' && view !== 'home' && history.state) history.back();
+  if (!(opt && opt.isBack)) { if (v === 'home') stack = []; else if (v !== view) stack.push(view); }
   view = v;
-  if (v === 'add') draft = opt || { id: null, type: 'out', amount: '', cat: S.cats[0], item: '', store: '', date: today(), note: '', source: 'manual' };
+  if (v === 'add' && !(opt && opt.isBack)) draft = (opt && opt.entry) || { id: null, type: 'out', amount: '', cat: S.cats[0], item: '', store: '', date: today(), note: '', source: 'manual' };
   render();
   window.scrollTo(0, 0);
   if (v === 'scan') startScan();
@@ -184,7 +183,7 @@ function saveDraft() {
   else { draft.id = uid(); S.entries.push(draft); }
   persist(); toast('已儲存'); go('home');
 }
-function editEntry(id) { var e = S.entries.filter(function (x) { return x.id === id; })[0]; if (e) go('add', JSON.parse(JSON.stringify(e))); }
+function editEntry(id) { var e = S.entries.filter(function (x) { return x.id === id; })[0]; if (e) go('add', { entry: JSON.parse(JSON.stringify(e)) }); }
 function delEntry() { if (confirm('確定刪除這筆紀錄？')) { S.entries = S.entries.filter(function (e) { return e.id !== draft.id; }); persist(); go('home'); } }
 
 // ---------- 掃描紙本發票 ----------
@@ -204,7 +203,7 @@ function renderScan() {
       '<label class="field"><span>分類</span><select id="scanCat" onchange="scanState.cat=this.value">' + S.cats.map(function (c) { return '<option' + (c === scanState.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="pad" style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" onclick="rescan()">重掃</button><button class="btn" style="flex:2" onclick="saveScan()">' + (dup ? '仍要存入' : '存入帳本') + '</button></div>';
   } else {
-    body = '<div class="scanbox"><video id="video" playsinline muted></video><div class="frame"></div></div><div class="hint" id="scanhint">將發票左側的 QR code 放入框內</div>';
+    body = '<div class="scanbox"><video id="video" playsinline muted></video><div class="frame"></div></div><div class="hint" id="scanhint">將發票左右兩個 QR code 一起放入框內</div>';
   }
   return '<div class="hdr"><button class="iconbtn" aria-label="關閉" onclick="go(\'home\')">' + ic('close') + '</button><h1>掃描紙本發票</h1></div>' + body;
 }
@@ -216,20 +215,34 @@ function startScan() {
     scanState.stream = stream;
     var v = $('#video'); v.srcObject = stream; v.play();
     var c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+    function look(x, w) {
+      var img = ctx.getImageData(x, 0, w, c.height);
+      var code = jsQR(img.data, w, c.height, { inversionAttempts: 'attemptBoth' });
+      return code ? InvoiceParse.bytesToQRText(new Uint8Array(code.binaryData)) : null;
+    }
+    function take(text) {
+      if (!text) return;
+      if (InvoiceParse.isRightQR(text)) scanState.rightText = text;
+      else if (InvoiceParse.parseLeftQR(text)) { if (!scanState.leftText) scanState.leftAt = Date.now(); scanState.leftText = text; }
+    }
     scanState.timer = setInterval(function () {
       if (!v.videoWidth) return;
       var sc = Math.min(1, 1280 / v.videoWidth); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc); ctx.drawImage(v, 0, 0, c.width, c.height);
-      var code = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
-      if (!code) return;
-      var text = InvoiceParse.bytesToQRText(new Uint8Array(code.binaryData));
-      if (InvoiceParse.isRightQR(text)) { scanState.rightText = text; $('#scanhint').textContent = '已讀到右側，請對準左側的 QR code'; return; }
-      var r = InvoiceParse.parseLeftQR(text);
-      if (!r) return;
+      var half = Math.round(c.width * 0.58);
+      take(look(0, half));
+      take(look(c.width - half, half));
+      if (!scanState.leftText && !scanState.rightText) take(look(0, c.width));
+      var hint = $('#scanhint');
+      if (hint) hint.textContent = '左側 ' + (scanState.leftText ? '✓' : '…') + '　右側 ' + (scanState.rightText ? '✓' : '…');
+      if (!scanState.leftText) return;
+      var r = InvoiceParse.parseLeftQR(scanState.leftText);
+      var needRight = r.itemCount > r.items.length;
+      if (needRight && !scanState.rightText && Date.now() - scanState.leftAt < 2500) return;
       if (scanState.rightText) { scanState.right = true; r.items = r.items.concat(InvoiceParse.parseRightQR(scanState.rightText, r.encFlag)); }
       scanState.result = r;
       scanState.cat = r.items.length ? S.cats[0] : '其他';
       stopScan(true); render();
-    }, 250);
+    }, 300);
   }).catch(function (e) { var h = $('#scanhint'); if (h) h.textContent = '無法開啟相機：' + e.message + '（請在手機設定允許相機權限）'; });
 }
 function stopScan(keep) {
@@ -239,7 +252,7 @@ function stopScan(keep) {
   scanState.stream = null;
   if (!keep) scanState = null;
 }
-function rescan() { stopScan(); go('scan'); }
+function rescan() { stopScan(); go('scan', { isBack: true }); }
 function saveScan() {
   var r = scanState.result;
   var store = (scanState.store || '').trim();
@@ -258,7 +271,7 @@ function renderCloud() {
     return head + '<h2>新發票 ' + pending.length + ' 張，待確認<small onclick="pickAll()">全選</small></h2><div class="card" style="padding:4px 14px">' +
       pending.map(function (p, i) {
         return '<div class="field" style="min-height:62px"><input type="checkbox" class="chk" ' + (p.pick ? 'checked' : '') + ' onchange="pending[' + i + '].pick=this.checked;render()" aria-label="選取">' +
-          '<div class="grow"><div class="name">' + esc(p.store || p.invNo) + '</div><div class="meta"><select style="border:0;background:var(--blue);color:#1F4E79;border-radius:6px;font-size:12px" onchange="pending[' + i + '].cat=this.value">' +
+          '<div class="grow"><div class="name">' + esc(p.store || p.invNo) + '</div>' + (p.items.length ? '<div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(p.items.map(function (x) { return x.name; }).join('、')) + '</div>' : '') + '<div class="meta"><select style="border:0;background:var(--blue);color:#1F4E79;border-radius:6px;font-size:12px" onchange="pending[' + i + '].cat=this.value">' +
           S.cats.map(function (c) { return '<option' + (c === p.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select> ' + p.date.slice(5).replace('-', '/') + '</div></div><b>' + money(p.total) + '</b></div>';
       }).join('') + '</div><div class="pad"><button class="btn" onclick="commitCloud()">加入帳本（' + n + ' 筆，NT$ ' + money(total) + '）</button></div>' +
       '<div class="pad" style="padding-top:0"><button class="btn ghost" onclick="pending=null;render()">取消</button></div>';
@@ -287,11 +300,22 @@ $('#csvfile').addEventListener('change', function () {
     var buf = new Uint8Array(rd.result), text = new TextDecoder('utf-8').decode(buf);
     if (text.indexOf('�') >= 0) { try { text = new TextDecoder('big5').decode(buf); } catch (e) {} }
     var rows = InvoiceParse.parseCloudCSV(text);
-    var have = {}; S.entries.forEach(function (e) { if (e.invNo) have[e.invNo] = 1; });
-    var fresh = rows.filter(function (r) { return !have[r.invNo]; });
+    var have = {}; S.entries.forEach(function (e) { if (e.invNo) have[e.invNo] = e; });
     if (!rows.length) { toast('讀不到發票資料，請確認是財政部下載的 CSV'); return; }
-    if (!fresh.length) { toast('這個檔案的 ' + rows.length + ' 張發票都已經記過了'); return; }
-    pending = fresh.map(function (r) { r.cat = catOf(r.store); r.pick = true; return r; });
+    // 之前用雲端發票匯入過的，用新資料更正金額、商店、品項（分類保留）
+    var fixed = 0;
+    rows.forEach(function (r) {
+      var e = have[r.invNo];
+      if (e && e.source === 'cloud') {
+        var item = r.items.map(function (i) { return i.name; }).join('、');
+        if (e.amount !== r.total || e.store !== r.store || e.item !== item) { e.amount = r.total; e.store = r.store; e.item = item; fixed++; }
+      }
+    });
+    if (fixed) persist();
+    var fresh = rows.filter(function (r) { return !have[r.invNo]; });
+    if (!fresh.length) { toast(fixed ? '已更正 ' + fixed + ' 筆之前匯入的發票' : '這個檔案的 ' + rows.length + ' 張發票都已經記過了'); if (fixed) render(); return; }
+    if (fixed) toast('已更正 ' + fixed + ' 筆之前匯入的發票');
+    pending = fresh.map(function (r) { r.cat = catOf(r.storeFull || r.store); r.pick = true; return r; });
     if (view !== 'cloud') view = 'cloud';
     render();
   };
@@ -390,7 +414,23 @@ function render() {
   var html = { home: renderHome, add: renderAdd, scan: renderScan, cloud: renderCloud, analysis: renderAnalysis, settings: renderSettings }[view]();
   $('#app').innerHTML = html;
 }
-window.addEventListener('popstate', function () { if (view !== 'home') { pending = null; go('home'); } });
+// 系統返回鍵：回上一頁；首頁再按一次離開
+function handleBack() {
+  if (view === 'cloud' && pending) { pending = null; render(); return; }
+  if (view === 'scan' && scanState && scanState.result) { rescan(); return; }
+  if (view === 'home') {
+    var now = Date.now();
+    if (now - lastBack < 2000) { var A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (A) A.exitApp(); return; }
+    lastBack = now; toast('再按一次離開'); return;
+  }
+  var prev = stack.pop() || 'home';
+  if (prev === 'scan') prev = stack.pop() || 'home';
+  go(prev, { isBack: true });
+}
+(function () {
+  var A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (A && A.addListener) A.addListener('backButton', handleBack);
+})();
 render();
 </script>
 </body>
