@@ -330,6 +330,7 @@ function saveScan() {
 }
 
 // ---------- 雲端發票 ----------
+var MOF_LOGIN = 'https://www.einvoice.nat.gov.tw/accounts/login/mw';
 var MOF_SEARCH = 'https://www.einvoice.nat.gov.tw/portal/btc/vehicle/btc201w/search';
 function renderCloud() {
   var head = '<div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>雲端發票匯入</h1></div>';
@@ -360,11 +361,19 @@ var IAB = null;
 function cloudLogin() {
   var open = window.cordova && window.cordova.InAppBrowser && window.cordova.InAppBrowser.open;
   if (!open) { toast('這個功能要在手機 app 裡使用'); return; }
-  IAB = open(MOF_SEARCH, '_blank', 'location=yes,hideurlbar=no,zoom=no,footer=no,toolbarcolor=#FFECF5,closebuttoncaption=完成,closebuttoncolor=#4A1430,navigationbuttoncolor=#4A1430');
-  IAB.addEventListener('loadstop', function () {
-    if (!S.phone) return;
+  var sentToSearch = false;
+  IAB = open(MOF_LOGIN, '_blank', 'location=yes,hideurlbar=no,zoom=no,footer=no,toolbarcolor=#FFECF5,closebuttoncaption=完成,closebuttoncolor=#4A1430,navigationbuttoncolor=#4A1430');
+  IAB.addEventListener('loadstop', function (ev) {
+    var url = (ev && ev.url) || '';
+    // 登入完成、離開登入頁後，自動帶到「載具發票查詢」
+    if (!sentToSearch && url.indexOf('/accounts/') < 0 && url.indexOf('btc201w') < 0 && url.indexOf('einvoice.nat.gov.tw') >= 0) {
+      sentToSearch = true;
+      IAB.executeScript({ code: 'location.href=' + JSON.stringify(MOF_SEARCH) });
+      return;
+    }
+    if (url.indexOf('/accounts/login') < 0 || !S.phone) return;
     // 登入頁出現時自動填手機號碼（頁面可能晚一點才畫出欄位，所以會重試幾秒）
-    IAB.executeScript({ code: '(function(p){var n=0;var t=setInterval(function(){n++;var q=document.querySelectorAll(\'input[type=tel],input[name*=mobile i],input[id*=mobile i],input[name*=phone i],input[id*=phone i],input[placeholder*="手機"]\');for(var i=0;i<q.length;i++){var el=q[i];if(el.value)continue;var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(el,p);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));}if(q.length||n>20)clearInterval(t);},500);})(' + JSON.stringify(S.phone) + ')' });
+    IAB.executeScript({ code: '(function(p){var n=0;var t=setInterval(function(){n++;var q=Array.prototype.slice.call(document.querySelectorAll(\'input[type=tel],input[name*=mobile i],input[id*=mobile i],input[name*=phone i],input[id*=phone i],input[placeholder*="手機"],input[aria-label*="手機"]\'));if(!q.length){var ls=document.querySelectorAll("label");for(var j=0;j<ls.length;j++){if(ls[j].textContent.indexOf("手機號碼")>=0){var x=ls[j].htmlFor?document.getElementById(ls[j].htmlFor):ls[j].querySelector("input");if(x)q.push(x);}}}for(var i=0;i<q.length;i++){var el=q[i];if(el.value)continue;var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(el,p);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));}if(q.length||n>20)clearInterval(t);},500);})(' + JSON.stringify(S.phone) + ')' });
   });
   IAB.addEventListener('download', function (e) { grabDownload(e.url); });
   IAB.addEventListener('exit', function () { IAB = null; });
@@ -551,6 +560,7 @@ function cEval(toks) {
   return Math.round(v * 10000) / 10000;
 }
 function cRes(t) { try { return String(cEval(t)); } catch (e) { return ''; } }
+function cFmt(r) { if (r === '') return ''; var n = Number(r); return isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 4 }) : r; }
 function cNum(s) { return /^[\d.]+$/.test(s); }
 function cOp(s) { return s && s.length === 1 && '+-×÷'.indexOf(s) >= 0; }
 function cScroll() { var d = $('.calc .disp'); if (d) d.scrollTop = d.scrollHeight; }
@@ -611,7 +621,7 @@ function renderCalc() {
       var on = sel && sel.li === li && sel.ti === ti, tap = cNum(tok) || cOp(tok);
       return '<button class="tk' + (on ? ' sel' : '') + '"' + (tap ? ' onclick="calcPick(' + li + ',' + ti + ')" aria-label="修改 ' + esc(tok) + '"' : '') + '>' + (tok === '-' ? '−' : esc(tok)) + '</button>';
     }).join('');
-    return '<div class="line' + (li === lastIdx ? ' big' : '') + '"><div class="toks">' + toks + (L.done ? '<span class="eqs">=</span>' : '') + '</div>' + (L.done ? '<div class="res">' + esc(cRes(L.toks)) + '</div>' : '') + '</div>';
+    return '<div class="line' + (li === lastIdx ? ' big' : '') + '"><div class="toks">' + toks + (L.done ? '<span class="eqs">=</span>' : '') + '</div>' + (L.done ? '<div class="res">' + esc(cFmt(cRes(L.toks))) + '</div>' : '') + '</div>';
   }).join('') || '<div class="line big"><div class="toks"><span class="tk">0</span></div></div>';
   if (sel) { var tk = calc.lines[sel.li].toks[sel.ti]; disp += '<div class="ehint">' + (cNum(tk) ? '輸入新數字，按 = 算出結果' : '按 + − × ÷ 換符號，按 = 算出結果') + '</div>'; }
   function k(key, cls, label, aria) { return '<button class="k ' + cls + '" aria-label="' + (aria || key) + '" onclick="calcKey(\'' + key + '\')">' + label + '</button>'; }
