@@ -361,12 +361,13 @@ var IAB = null;
 function cloudLogin() {
   var open = window.cordova && window.cordova.InAppBrowser && window.cordova.InAppBrowser.open;
   if (!open) { toast('這個功能要在手機 app 裡使用'); return; }
-  var sentToSearch = false;
+  var sentToSearch = false, seenLogin = false;
   IAB = open(MOF_LOGIN, '_blank', 'location=yes,hideurlbar=no,zoom=no,footer=no,toolbarcolor=#FFECF5,closebuttoncaption=完成,closebuttoncolor=#4A1430,navigationbuttoncolor=#4A1430');
   IAB.addEventListener('loadstop', function (ev) {
     var url = (ev && ev.url) || '';
-    // 登入完成、離開登入頁後，自動帶到「載具發票查詢」
-    if (!sentToSearch && url.indexOf('/accounts/') < 0 && url.indexOf('btc201w') < 0 && url.indexOf('einvoice.nat.gov.tw') >= 0) {
+    // 先看過登入頁、之後離開登入頁（= 登入完成），才帶到「載具發票查詢」
+    if (url.indexOf('/accounts/login') >= 0) seenLogin = true;
+    if (seenLogin && !sentToSearch && url.indexOf('/accounts/') < 0 && !/oauth|login_challenge|consent/i.test(url) && url.indexOf('btc201w') < 0 && url.indexOf('einvoice.nat.gov.tw') >= 0) {
       sentToSearch = true;
       IAB.executeScript({ code: 'location.href=' + JSON.stringify(MOF_SEARCH) });
       return;
