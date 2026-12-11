@@ -75,7 +75,8 @@ h2 small{font-size:13px;font-weight:400;color:var(--deep)}
 .bars button i{display:block;width:100%;border-radius:6px 6px 2px 2px}
 /* 計算機 */
 .calc{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);user-select:none;-webkit-user-select:none;max-width:520px;margin:0 auto}
-.calc .disp{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 10px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.calc .disp{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px 10px;display:flex;flex-direction:column;gap:12px}
+.calc .disp>:first-child{margin-top:auto}
 .calc .line{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .calc .toks{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px}
 .calc .tk{border:0;background:none;font:inherit;padding:2px 5px;border-radius:8px;line-height:1.3;color:var(--muted);font-size:22px}
@@ -115,9 +116,10 @@ var S = {
   budget: load('budget', 20000),
   carrier: load('carrier', ''),
   lastCloud: load('lastCloud', ''),
-  sellers: load('sellers', {})
+  sellers: load('sellers', {}),
+  phone: load('phone', '')
 };
-function persist() { save('entries', S.entries); save('cats', S.cats); save('rules', S.rules); save('budget', S.budget); save('carrier', S.carrier); save('lastCloud', S.lastCloud); save('sellers', S.sellers); }
+function persist() { save('entries', S.entries); save('cats', S.cats); save('rules', S.rules); save('budget', S.budget); save('carrier', S.carrier); save('lastCloud', S.lastCloud); save('sellers', S.sellers); save('phone', S.phone); }
 
 var view = 'home', draft = null, pending = null, scanState = null, period = 'month', stack = [], lastBack = 0, curMonth = null;
 
@@ -161,7 +163,7 @@ function monthSwitch(cls) {
     '<button aria-label="下個月" onclick="shiftMonth(1)"' + (atEnd ? ' disabled' : '') + '>' + ic('fwd', 20) + '</button></div>';
 }
 var ICON = {
-  fwd: '<path d="M9 5l7 7-7 7"/>', tagic: '<path d="M20 12 12 20 4 12V4h8z"/><circle cx="8.5" cy="8.5" r="1.5"/>',
+  fwd: '<path d="M9 5l7 7-7 7"/>', barcode: '<path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', tagic: '<path d="M20 12 12 20 4 12V4h8z"/><circle cx="8.5" cy="8.5" r="1.5"/>',
   calcic: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8v3H8z"/><path stroke-linecap="round" stroke-width="2.6" d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>',
   down: '<path d="M6 9l6 6 6-6"/>', broom: '<path d="M19 3l-7 7M9.5 9.5l5 5M4 21c1-4 3-7 5.5-8.5l5 5C13 20 9 21 4 21zM8 17l2-2"/>', bksp: '<path d="M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6"/>',
   up: '<path d="M6 15l6-6 6 6"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
@@ -175,6 +177,8 @@ function ic(n, s) { return '<svg width="' + (s || 22) + '" height="' + (s || 22)
 // ---------- 畫面 ----------
 function go(v, opt) {
   if (scanState && v !== 'scan') stopScan();
+  if (view === 'carrier' && v !== 'carrier') setBright(false);
+  if (v === 'carrier' && view !== 'carrier') setBright(true);
   if (!(opt && opt.isBack)) { if (v === 'home') stack = []; else if (v !== view) stack.push(view); }
   view = v;
   if (v === 'add' && !(opt && opt.isBack)) draft = (opt && opt.entry) || { id: null, type: 'out', amount: '', cat: S.cats[0], item: '', store: '', date: today(), note: '', source: 'manual' };
@@ -207,7 +211,7 @@ function renderHome() {
     '<div class="lbl">預算 NT$ ' + money(S.budget) + '・' + (S.budget - spent >= 0 ? '剩 NT$ ' + money(S.budget - spent) : '超出 NT$ ' + money(spent - S.budget)) + '</div>' +
     '<div class="track"><div style="width:' + pct + '%"></div></div></div>' +
     '<div class="quick"><button onclick="go(\'add\')"><span class="ic">' + ic('plus') + '</span>手動記帳</button><button onclick="go(\'scan\')"><span class="ic">' + ic('scan') + '</span>掃描發票</button>' +
-    '<button onclick="go(\'deals\')"><span class="ic">' + ic('tagic') + '</span>優惠資訊</button><button onclick="go(\'calc\')"><span class="ic">' + ic('calcic') + '</span>計算機</button></div>' +
+    '<button onclick="go(\'carrier\')"><span class="ic">' + ic('barcode') + '</span>發票載具</button><button onclick="go(\'calc\')"><span class="ic">' + ic('calcic') + '</span>計算機</button></div>' +
     '<h2>' + (+m.slice(5, 7)) + ' 月的紀錄<small style="color:var(--muted)">' + list.length + ' 筆</small></h2>' +
     (list.length ? list.map(entryRow).join('') : '<div class="empty">這個月還沒有紀錄</div>') + nav();
 }
@@ -326,7 +330,7 @@ function saveScan() {
 }
 
 // ---------- 雲端發票 ----------
-var MOF_URL = 'https://www.einvoice.nat.gov.tw/';
+var MOF_SEARCH = 'https://www.einvoice.nat.gov.tw/portal/btc/vehicle/btc201w/search';
 function renderCloud() {
   var head = '<div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>雲端發票匯入</h1></div>';
   if (pending) {
@@ -340,49 +344,81 @@ function renderCloud() {
       }).join('') + '</div><div class="pad"><button class="btn" onclick="commitCloud()">加入帳本（' + n + ' 筆，NT$ ' + money(total) + '）</button></div>' +
       '<div class="pad" style="padding-top:0"><button class="btn ghost" onclick="pending=null;render()">取消</button></div>';
   }
-  return head + '<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div class="tag" style="background:var(--blue)">' + ic('cloud') + '</div><div class="grow">' +
-    '<label class="meta" for="carrier">手機條碼載具</label><input id="carrier" style="border:0;outline:none;font-size:15px;font-weight:700;width:100%;background:transparent" placeholder="/ABC+123" value="' + esc(S.carrier) + '" onchange="S.carrier=this.value.trim().toUpperCase();persist()">' +
-    '<div class="meta">上次更新：' + (S.lastCloud || '尚未更新') + '</div></div></div>' +
-    '<button class="btn" onclick="cloudUpdate()">' + ic('cloud', 20) + '雲端發票更新</button></div>' +
-    '<div class="card meta" style="line-height:1.7">按「雲端發票更新」後：<br>1. 開啟財政部電子發票平台，用手機條碼和驗證碼登入<br>2. 到「載具消費明細」查詢並下載 CSV<br>3. 回到這裡，選剛下載的 CSV 檔，就會自動去除重複並分類</div>' +
+  var steps = ['在 app 裡開啟財政部登入頁，自動填好手機號碼', '你輸入驗證碼和圖形驗證碼，按登入', '登入後到「載具發票查詢」按查詢、匯出，app 會自動接收檔案', '自動匯入、去除重複、分類，讓你確認'];
+  return head +
+    '<div class="card" style="padding:2px 16px"><label class="field"><span style="width:70px">手機號碼</span><input inputmode="tel" placeholder="09xxxxxxxx" value="' + esc(S.phone) + '" onchange="S.phone=this.value.replace(/\\D/g,\'\');persist()"></label>' +
+    '<label class="field"><span style="width:70px">手機條碼</span><input placeholder="/ABC+123" value="' + esc(S.carrier) + '" onchange="S.carrier=this.value.trim().toUpperCase();persist()"></label></div>' +
+    '<div class="meta" style="margin:-4px 20px 8px">手機號碼用來自動填入登入頁；手機條碼用在首頁的「發票載具」。</div>' +
+    '<div class="pad" style="padding-top:4px"><button class="btn" onclick="cloudLogin()">' + ic('lock', 20) + '登入財政部，下載消費明細</button></div>' +
+    '<div class="card"><b style="font-size:14px">按下後會這樣進行</b>' + steps.map(function (t, k) { return '<div style="display:flex;gap:10px;margin-top:10px;font-size:14px"><span style="width:22px;height:22px;border-radius:11px;background:var(--blue);color:#1F4E79;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + (k + 1) + '</span>' + t + '</div>'; }).join('') + '</div>' +
+    '<div class="meta" style="margin:0 20px">上次更新：' + (S.lastCloud || '尚未更新') + '</div>' +
     '<div class="pad"><button class="btn ghost" onclick="$(\'#csvfile\').click()">直接選擇 CSV 檔匯入</button></div>' + nav();
 }
-function cloudUpdate() {
-  if (S.carrier && navigator.clipboard) navigator.clipboard.writeText(S.carrier).catch(function () {});
-  location.href = MOF_URL;
-  setTimeout(function () { toast(S.carrier ? '已複製手機條碼，登入後下載 CSV 再回來' : '登入後下載 CSV 再回來'); }, 300);
-  cloudUpdate.waiting = true;
+
+// ---- app 內開啟財政部網頁：自動填手機號碼、接收匯出的 CSV ----
+var IAB = null;
+function cloudLogin() {
+  var open = window.cordova && window.cordova.InAppBrowser && window.cordova.InAppBrowser.open;
+  if (!open) { toast('這個功能要在手機 app 裡使用'); return; }
+  IAB = open(MOF_SEARCH, '_blank', 'location=yes,hideurlbar=no,zoom=no,footer=no,toolbarcolor=#FFECF5,closebuttoncaption=完成,closebuttoncolor=#4A1430,navigationbuttoncolor=#4A1430');
+  IAB.addEventListener('loadstop', function () {
+    if (!S.phone) return;
+    // 登入頁出現時自動填手機號碼（頁面可能晚一點才畫出欄位，所以會重試幾秒）
+    IAB.executeScript({ code: '(function(p){var n=0;var t=setInterval(function(){n++;var q=document.querySelectorAll(\'input[type=tel],input[name*=mobile i],input[id*=mobile i],input[name*=phone i],input[id*=phone i],input[placeholder*="手機"]\');for(var i=0;i<q.length;i++){var el=q[i];if(el.value)continue;var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(el,p);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));}if(q.length||n>20)clearInterval(t);},500);})(' + JSON.stringify(S.phone) + ')' });
+  });
+  IAB.addEventListener('download', function (e) { grabDownload(e.url); });
+  IAB.addEventListener('exit', function () { IAB = null; });
 }
-document.addEventListener('visibilitychange', function () {
-  if (!document.hidden && cloudUpdate.waiting && view === 'cloud' && !pending) { cloudUpdate.waiting = false; setTimeout(function () { if (confirm('下載好 CSV 了嗎？現在選擇檔案匯入')) $('#csvfile').click(); }, 400); }
-});
+// 在財政部頁面裡讀取剛匯出的檔案（帶著登入狀態），轉成 base64 傳回 app
+function grabDownload(url) {
+  if (!IAB) return;
+  toast('正在接收消費明細…');
+  IAB.executeScript({ code: '(function(u){window.__bgt=null;fetch(u,{credentials:"include"}).then(function(r){return r.arrayBuffer();}).then(function(b){var a=new Uint8Array(b),s="";for(var i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));window.__bgt=btoa(s);}).catch(function(e){window.__bgt="ERR:"+e;});})(' + JSON.stringify(url) + ')' });
+  var tries = 0;
+  var poll = setInterval(function () {
+    if (!IAB || ++tries > 40) { clearInterval(poll); if (tries > 40) toast('接收逾時，請改用「直接選擇 CSV 檔匯入」'); return; }
+    IAB.executeScript({ code: 'window.__bgt' }, function (res) {
+      var v = res && res[0];
+      if (!v) return;
+      clearInterval(poll);
+      if (String(v).indexOf('ERR:') === 0) { toast('無法接收檔案，請改用「直接選擇 CSV 檔匯入」'); return; }
+      var bin = atob(v), buf = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      if (IAB) IAB.close();
+      if (view !== 'cloud') go('cloud');
+      importCSV(buf);
+    });
+  }, 500);
+}
+function importCSV(buf) {
+  var text = new TextDecoder('utf-8').decode(buf);
+  if (text.indexOf('�') >= 0) { try { text = new TextDecoder('big5').decode(buf); } catch (e) {} }
+  var rows = InvoiceParse.parseCloudCSV(text);
+  var have = {}; S.entries.forEach(function (e) { if (e.invNo) have[e.invNo] = e; });
+  if (!rows.length) { toast('讀不到發票資料，請確認是財政部下載的 CSV'); return; }
+  var d = new Date(); S.lastCloud = (d.getMonth() + 1) + '/' + d.getDate();
+  // 之前用雲端發票匯入過的，用新資料更正金額、商店、品項（分類保留）
+  var fixed = 0;
+  rows.forEach(function (r) {
+    var e = have[r.invNo];
+    if (e && e.source === 'cloud') {
+      var item = r.items.map(function (i) { return i.name; }).join('、');
+      if (e.amount !== r.total || e.store !== r.store || e.item !== item) { e.amount = r.total; e.store = r.store; e.item = item; fixed++; }
+    }
+  });
+  persist();
+  var fresh = rows.filter(function (r) { return !have[r.invNo]; });
+  if (!fresh.length) { toast(fixed ? '已更正 ' + fixed + ' 筆之前匯入的發票' : '這個檔案的 ' + rows.length + ' 張發票都已經記過了'); render(); return; }
+  toast('找到 ' + fresh.length + ' 張新發票' + (rows.length - fresh.length ? '，另有 ' + (rows.length - fresh.length) + ' 張已記過' : ''));
+  pending = fresh.map(function (r) { r.cat = catOf(r.storeFull || r.store); r.pick = true; return r; });
+  if (view !== 'cloud') view = 'cloud';
+  render();
+}
 $('#csvfile').addEventListener('change', function () {
   var f = this.files[0]; this.value = '';
   if (!f) return;
   var rd = new FileReader();
-  rd.onload = function () {
-    var buf = new Uint8Array(rd.result), text = new TextDecoder('utf-8').decode(buf);
-    if (text.indexOf('�') >= 0) { try { text = new TextDecoder('big5').decode(buf); } catch (e) {} }
-    var rows = InvoiceParse.parseCloudCSV(text);
-    var have = {}; S.entries.forEach(function (e) { if (e.invNo) have[e.invNo] = e; });
-    if (!rows.length) { toast('讀不到發票資料，請確認是財政部下載的 CSV'); return; }
-    // 之前用雲端發票匯入過的，用新資料更正金額、商店、品項（分類保留）
-    var fixed = 0;
-    rows.forEach(function (r) {
-      var e = have[r.invNo];
-      if (e && e.source === 'cloud') {
-        var item = r.items.map(function (i) { return i.name; }).join('、');
-        if (e.amount !== r.total || e.store !== r.store || e.item !== item) { e.amount = r.total; e.store = r.store; e.item = item; fixed++; }
-      }
-    });
-    if (fixed) persist();
-    var fresh = rows.filter(function (r) { return !have[r.invNo]; });
-    if (!fresh.length) { toast(fixed ? '已更正 ' + fixed + ' 筆之前匯入的發票' : '這個檔案的 ' + rows.length + ' 張發票都已經記過了'); if (fixed) render(); return; }
-    if (fixed) toast('已更正 ' + fixed + ' 筆之前匯入的發票');
-    pending = fresh.map(function (r) { r.cat = catOf(r.storeFull || r.store); r.pick = true; return r; });
-    if (view !== 'cloud') view = 'cloud';
-    render();
-  };
+  rd.onload = function () { importCSV(new Uint8Array(rd.result)); };
   rd.readAsArrayBuffer(f);
 });
 function pickAll() { pending.forEach(function (p) { p.pick = true; }); render(); }
@@ -453,6 +489,45 @@ function renderDeals() {
     DEAL_SITES.map(function (d) {
       return '<div class="row" onclick="location.href=\'' + d[1] + '\'"><div class="tag" style="background:var(--pink);color:var(--deep)">' + ic('tagic', 20) + '</div><div class="grow"><div class="name">' + esc(d[0]) + '</div><div class="meta">' + esc(d[1].replace(/^https:\/\/|\/$/g, '')) + '</div></div><span style="color:var(--muted)">' + ic('ext', 20) + '</span></div>';
     }).join('') + nav();
+}
+
+// ---------- 發票載具 ----------
+var BRIGHT = null;
+function brightPlugin() {
+  var C = window.Capacitor;
+  if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+  if (!BRIGHT) BRIGHT = C.registerPlugin ? C.registerPlugin('ScreenBrightness') : (C.Plugins && C.Plugins.ScreenBrightness);
+  return BRIGHT;
+}
+// 進入條碼頁調到最亮；離開時 -1 = 恢復使用者原本的亮度
+function setBright(on) { var B = brightPlugin(); if (B) B.setBrightness({ brightness: on ? 1 : -1 }).catch(function () {}); }
+document.addEventListener('visibilitychange', function () { if (view === 'carrier') setBright(!document.hidden); });
+var C39 = { '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn', '4': 'nnnwwnnnw', '5': 'wnnwwnnnn', '6': 'nnwwwnnnn', '7': 'nnnwnnwnw', '8': 'wnnwnnwnn', '9': 'nnwwnnwnn',
+  'A': 'wnnnnwnnw', 'B': 'nnwnnwnnw', 'C': 'wnwnnwnnn', 'D': 'nnnnwwnnw', 'E': 'wnnnwwnnn', 'F': 'nnwnwwnnn', 'G': 'nnnnnwwnw', 'H': 'wnnnnwwnn', 'I': 'nnwnnwwnn', 'J': 'nnnnwwwnn',
+  'K': 'wnnnnnnww', 'L': 'nnwnnnnww', 'M': 'wnwnnnnwn', 'N': 'nnnnwnnww', 'O': 'wnnnwnnwn', 'P': 'nnwnwnnwn', 'Q': 'nnnnnnwww', 'R': 'wnnnnnwwn', 'S': 'nnwnnnwwn', 'T': 'nnnnwnwwn',
+  'U': 'wwnnnnnnw', 'V': 'nwwnnnnnw', 'W': 'wwwnnnnnn', 'X': 'nwnnwnnnw', 'Y': 'wwnnwnnnn', 'Z': 'nwwnwnnnn', '-': 'nwnnnnwnw', '.': 'wwnnnnwnn', ' ': 'nwwnnnwnn',
+  '$': 'nwnwnwnnn', '/': 'nwnwnnnwn', '+': 'nwnnnwnwn', '%': 'nnnwnwnwn', '*': 'nwnnwnwnn' };
+function code39(text) {
+  var code = '*' + text + '*', x = 10, d = '', N = 2, W = 5;
+  for (var c = 0; c < code.length; c++) {
+    var p = C39[code[c]]; if (!p) return null;
+    for (var i = 0; i < 9; i++) { var w = p[i] === 'w' ? W : N; if (i % 2 === 0) d += 'M' + x + ' 0h' + w + 'v100h-' + w + 'z'; x += w; }
+    x += N;
+  }
+  return '<svg viewBox="0 0 ' + (x + 10) + ' 100" preserveAspectRatio="none" style="width:100%;height:130px;display:block" role="img" aria-label="手機條碼 ' + esc(text) + '"><rect width="' + (x + 10) + '" height="100" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
+function renderCarrier() {
+  var code = (S.carrier || '').trim().toUpperCase();
+  var ok = /^\/[0-9A-Z.+\-]{7}$/.test(code);
+  return '<div style="min-height:100vh;background:#fff;display:flex;flex-direction:column"><div class="hdr"><button class="iconbtn" aria-label="關閉" onclick="go(\'home\')">' + ic('close') + '</button><h1>發票載具</h1></div>' +
+    (ok ? '<div class="card" style="background:var(--pink);color:var(--dark);display:flex;gap:10px;align-items:center;font-size:13px;margin-top:8px">' + ic('sun', 20) + '螢幕亮度已調到最亮，離開這頁會自動恢復</div>' +
+      '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:0 16px">' +
+      '<div class="meta" style="font-size:15px">結帳時請店員掃描</div>' +
+      '<div style="width:100%;border:1px solid var(--line);border-radius:16px;padding:26px 14px 18px;display:flex;flex-direction:column;align-items:center;gap:12px">' + code39(code) +
+      '<div style="font-size:30px;font-weight:700;letter-spacing:3px">' + esc(code) + '</div></div>' +
+      '<div class="meta" style="text-align:center">條碼號碼來自「雲端發票」頁存的手機條碼</div></div>'
+      : '<div class="card empty" style="margin-top:20px">還沒有設定手機條碼，或格式不對<br>（例如 /ABC+123，斜線加 7 個字）</div><div class="pad"><button class="btn" onclick="go(\'cloud\')">去設定手機條碼</button></div><div style="flex:1"></div>') +
+    '<div class="pad" style="padding-bottom:calc(24px + env(safe-area-inset-bottom))"><button class="btn ghost" onclick="go(\'home\')">完成</button></div></div>';
 }
 
 // ---------- 計算機 ----------
@@ -594,7 +669,7 @@ $('#backupfile').addEventListener('change', function () {
 
 // ---------- 主迴圈 ----------
 function render() {
-  var html = { home: renderHome, add: renderAdd, scan: renderScan, cloud: renderCloud, analysis: renderAnalysis, settings: renderSettings, deals: renderDeals, calc: renderCalc }[view]();
+  var html = { home: renderHome, add: renderAdd, scan: renderScan, cloud: renderCloud, analysis: renderAnalysis, settings: renderSettings, deals: renderDeals, calc: renderCalc, carrier: renderCarrier }[view]();
   $('#app').innerHTML = html;
 }
 // 系統返回鍵：回上一頁；首頁再按一次離開
