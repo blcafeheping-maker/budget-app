@@ -63,6 +63,34 @@ h2 small{font-size:13px;font-weight:400;color:var(--deep)}
 .bars{height:130px;display:flex;align-items:flex-end;gap:12px}
 .bars>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--dark);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;display:none;max-width:90%}
+/* 月份切換 */
+.mswitch{display:flex;align-items:center;justify-content:center;gap:12px}
+.mswitch button{width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.75);color:var(--dark);display:flex;align-items:center;justify-content:center}
+.mswitch button:disabled{opacity:.35}
+.mswitch b{font-size:17px;min-width:124px;text-align:center}
+.mswitch.light button{background:#fff;border:1px solid var(--line)}
+.top .mswitch{margin:-8px -4px 6px}
+.bars button{flex:1;height:130px;border:0;background:none;padding:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font:inherit;font-size:10px;color:var(--muted)}
+.bars button.on{color:var(--deep);font-weight:700}
+.bars button i{display:block;width:100%;border-radius:6px 6px 2px 2px}
+/* 計算機 */
+.calc{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);user-select:none;-webkit-user-select:none;max-width:520px;margin:0 auto}
+.calc .disp{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 10px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.calc .line{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.calc .toks{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px}
+.calc .tk{border:0;background:none;font:inherit;padding:2px 5px;border-radius:8px;line-height:1.3;color:var(--muted);font-size:22px}
+.calc .big .tk,.calc .big .eqs{font-size:30px;color:var(--ink)}
+.calc .tk.sel{background:var(--blue);color:#1F4E79;font-weight:700;outline:2px solid #3A78B8}
+.calc .eqs{font-size:22px;color:var(--muted);padding:0 4px}
+.calc .res{font-weight:700;color:#3A78B8;font-size:24px}
+.calc .big .res{font-size:36px}
+.calc .ehint{align-self:flex-end;font-size:12px;color:#1F4E79;background:var(--blue);border-radius:8px;padding:4px 10px}
+.calc .pad{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:62px;gap:8px;padding:10px 12px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.calc .k{border-radius:14px;font:inherit;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:26px;touch-action:manipulation}
+.calc .k.fn{background:var(--soft);color:var(--muted);font-size:24px}
+.calc .k.op{border:1.5px solid var(--pink-line);background:var(--pink);color:var(--deep);font-size:28px;font-weight:500}
+.calc .k.eq{border:1.5px solid #8FC2F2;background:var(--blue);color:#1F4E79;font-size:32px;font-weight:700;grid-row:span 2}
+.calc .k:active{filter:brightness(.94)}
 textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;font-size:14px}
 </style>
 </head>
@@ -86,11 +114,12 @@ var S = {
   rules: load('rules', DEFAULT_RULES),
   budget: load('budget', 20000),
   carrier: load('carrier', ''),
-  lastCloud: load('lastCloud', '')
+  lastCloud: load('lastCloud', ''),
+  sellers: load('sellers', {})
 };
-function persist() { save('entries', S.entries); save('cats', S.cats); save('rules', S.rules); save('budget', S.budget); save('carrier', S.carrier); save('lastCloud', S.lastCloud); }
+function persist() { save('entries', S.entries); save('cats', S.cats); save('rules', S.rules); save('budget', S.budget); save('carrier', S.carrier); save('lastCloud', S.lastCloud); save('sellers', S.sellers); }
 
-var view = 'home', draft = null, pending = null, scanState = null, period = 'month', stack = [], lastBack = 0;
+var view = 'home', draft = null, pending = null, scanState = null, period = 'month', stack = [], lastBack = 0, curMonth = null;
 
 // ---------- 小工具 ----------
 function $(s) { return document.querySelector(s); }
@@ -108,7 +137,34 @@ function catOf(store) {
   }
   return '其他';
 }
+// 分類固定顏色：[底色, 字色]
+var CAT_COLOR = {
+  '餐飲食品': ['#F27BB6', '#4A1430'], '交通': ['#3A78B8', '#FFFFFF'], '日用品': ['#9CCBFF', '#1F4E79'], '服飾': ['#B0306F', '#FFFFFF'],
+  '娛樂': ['#FFB3D6', '#4A1430'], '醫療': ['#7FC8A9', '#11402E'], '居家': ['#E8A33D', '#3D2400'], '教育': ['#6A5ACD', '#FFFFFF'],
+  '3C': ['#2F4858', '#FFFFFF'], '其他': ['#5B6575', '#FFFFFF']
+};
+var EXTRA_COLOR = [['#C9D2DC', '#1F2430'], ['#F4A6C8', '#4A1430'], ['#8FC2F2', '#0F2E4F'], ['#D4B5F0', '#2E1A47'], ['#F2C9A0', '#3D2400'], ['#A8D5BA', '#11402E']];
+function catColor(c) {
+  if (CAT_COLOR[c]) return CAT_COLOR[c];
+  var h = 0; for (var i = 0; i < String(c).length; i++) h = (h * 31 + String(c).charCodeAt(i)) >>> 0;
+  return EXTRA_COLOR[h % EXTRA_COLOR.length];
+}
+function thisMonth() { return ym(today()); }
+function addMonth(m, n) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + n; y += Math.floor(mo / 12); mo = ((mo % 12) + 12) % 12; return y + '-' + ('0' + (mo + 1)).slice(-2); }
+function monthLabel(m) { return m.slice(0, 4) + ' 年 ' + (+m.slice(5, 7)) + ' 月'; }
+function selMonth() { return curMonth || thisMonth(); }
+function shiftMonth(n) { var m = addMonth(selMonth(), n); if (m > thisMonth()) return; curMonth = m; render(); }
+function shiftYear(n) { var y = +selMonth().slice(0, 4) + n; if (y > +thisMonth().slice(0, 4)) return; var m = y + selMonth().slice(4); if (m > thisMonth()) m = thisMonth(); curMonth = m; render(); }
+function monthSwitch(cls) {
+  var m = selMonth(), atEnd = m >= thisMonth();
+  return '<div class="mswitch ' + (cls || '') + '"><button aria-label="上個月" onclick="shiftMonth(-1)">' + ic('back', 20) + '</button><b>' + monthLabel(m) + '</b>' +
+    '<button aria-label="下個月" onclick="shiftMonth(1)"' + (atEnd ? ' disabled' : '') + '>' + ic('fwd', 20) + '</button></div>';
+}
 var ICON = {
+  fwd: '<path d="M9 5l7 7-7 7"/>', tagic: '<path d="M20 12 12 20 4 12V4h8z"/><circle cx="8.5" cy="8.5" r="1.5"/>',
+  calcic: '<rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 6.5h8v3H8z"/><path stroke-linecap="round" stroke-width="2.6" d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>',
+  down: '<path d="M6 9l6 6 6-6"/>', broom: '<path d="M19 3l-7 7M9.5 9.5l5 5M4 21c1-4 3-7 5.5-8.5l5 5C13 20 9 21 4 21zM8 17l2-2"/>', bksp: '<path d="M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6"/>',
+  up: '<path d="M6 15l6-6 6 6"/>', ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/>',
   cloud: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   home: '<path d="M3 11 12 4l9 7v9H3z"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', back: '<path d="M15 5l-7 7 7 7"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -136,21 +192,24 @@ function nav() {
 
 function entryRow(e) {
   var src = { manual: '手動', paper: '紙本發票', cloud: '雲端發票' }[e.source] || '';
-  return '<div class="row" onclick="editEntry(\'' + e.id + '\')"><div class="tag">' + esc((e.cat || '其')[0]) + '</div><div class="grow"><div class="name">' + esc(e.store || e.item || e.cat) + '</div><div class="meta">' +
+  var cc = catColor(e.cat);
+  return '<div class="row" onclick="editEntry(\'' + e.id + '\')"><div class="tag" style="background:' + cc[0] + ';color:' + cc[1] + '">' + esc((e.cat || '其')[0]) + '</div><div class="grow"><div class="name">' + esc(e.store || e.item || e.cat) + '</div><div class="meta">' +
     esc(e.cat) + '・' + src + '・' + e.date.slice(5).replace('-', '/') + (e.item && e.store ? '・' + esc(e.item) : '') + '</div></div><div class="amt' + (e.type === 'in' ? ' in' : '') + '">' + (e.type === 'in' ? '+' : '-') + money(e.amount) + '</div></div>';
 }
 
 function renderHome() {
-  var m = ym(today());
-  var spent = S.entries.filter(function (e) { return e.type === 'out' && ym(e.date) === m; }).reduce(function (a, e) { return a + e.amount; }, 0);
-  var pct = Math.min(100, S.budget ? spent / S.budget * 100 : 0);
-  var list = S.entries.slice().sort(function (a, b) { return b.date < a.date ? -1 : b.date > a.date ? 1 : 0; }).slice(0, 30);
-  return '<div class="top"><div class="lbl">' + (new Date().getMonth() + 1) + ' 月支出</div><div class="big">NT$ ' + money(spent) + '</div>' +
+  var m = selMonth();
+  var monthEntries = S.entries.filter(function (e) { return ym(e.date) === m; });
+  var spent = monthEntries.filter(function (e) { return e.type === 'out'; }).reduce(function (a, e) { return a + e.amount; }, 0);
+  var pct = Math.min(100, S.budget ? Math.max(0, spent) / S.budget * 100 : 0);
+  var list = monthEntries.sort(function (a, b) { return b.date < a.date ? -1 : b.date > a.date ? 1 : 0; });
+  return '<div class="top">' + monthSwitch() + '<div class="lbl">該月支出</div><div class="big">NT$ ' + money(spent) + '</div>' +
     '<div class="lbl">預算 NT$ ' + money(S.budget) + '・' + (S.budget - spent >= 0 ? '剩 NT$ ' + money(S.budget - spent) : '超出 NT$ ' + money(spent - S.budget)) + '</div>' +
     '<div class="track"><div style="width:' + pct + '%"></div></div></div>' +
     '<div class="quick"><button onclick="go(\'add\')"><span class="ic">' + ic('plus') + '</span>手動記帳</button><button onclick="go(\'scan\')"><span class="ic">' + ic('scan') + '</span>掃描發票</button>' +
-    '<button onclick="go(\'cloud\')"><span class="ic">' + ic('cloud') + '</span>雲端發票</button><button onclick="go(\'analysis\')"><span class="ic">' + ic('chart') + '</span>分析</button></div>' +
-    '<h2>最近紀錄</h2>' + (list.length ? list.map(entryRow).join('') : '<div class="empty">還沒有紀錄，按下方 ＋ 開始記帳</div>') + nav();
+    '<button onclick="go(\'deals\')"><span class="ic">' + ic('tagic') + '</span>優惠資訊</button><button onclick="go(\'calc\')"><span class="ic">' + ic('calcic') + '</span>計算機</button></div>' +
+    '<h2>' + (+m.slice(5, 7)) + ' 月的紀錄<small style="color:var(--muted)">' + list.length + ' 筆</small></h2>' +
+    (list.length ? list.map(entryRow).join('') : '<div class="empty">這個月還沒有紀錄</div>') + nav();
 }
 
 function renderAdd() {
@@ -200,7 +259,9 @@ function renderScan() {
       '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--soft);margin-top:8px;padding-top:8px;font-weight:700"><span>總計</span><span>NT$ ' + money(r.total) + '</span></div>' +
       (dup ? '<div style="color:var(--deep);font-size:13px;margin-top:8px">這張發票已經記過了</div>' : '') + '</div>' +
       '<div class="card" style="padding:2px 16px"><label class="field"><span>商店</span><input id="scanStore" placeholder="例：全聯" value="' + esc(scanState.store || '') + '" oninput="scanState.store=this.value"></label>' +
-      '<label class="field"><span>分類</span><select id="scanCat" onchange="scanState.cat=this.value">' + S.cats.map(function (c) { return '<option' + (c === scanState.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="field"><span>分類</span><select id="scanCat" onchange="scanState.cat=this.value">' + S.cats.concat(S.cats.indexOf(scanState.cat) < 0 ? [scanState.cat] : []).map(function (c) { return '<option' + (c === scanState.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
+      (scanState.auto ? '<div class="card" style="background:var(--blue);color:#1F4E79;font-size:13px;line-height:1.5">已依統編自動帶入上次的商店和分類。修改後會記住新的設定，下次掃到這家店就用新的。</div>'
+        : '<div class="meta" style="margin:0 16px 4px">輸入店名和分類後，下次掃到同一家店（統編 ' + r.seller + '）會自動帶入。</div>') +
       '<div class="pad" style="display:flex;gap:10px"><button class="btn ghost" style="flex:1" onclick="rescan()">重掃</button><button class="btn" style="flex:2" onclick="saveScan()">' + (dup ? '仍要存入' : '存入帳本') + '</button></div>';
   } else {
     body = '<div class="scanbox"><video id="video" playsinline muted></video><div class="frame"></div></div><div class="hint" id="scanhint">將發票左右兩個 QR code 一起放入框內</div>';
@@ -240,7 +301,9 @@ function startScan() {
       if (needRight && !scanState.rightText && Date.now() - scanState.leftAt < 2500) return;
       if (scanState.rightText) { scanState.right = true; r.items = r.items.concat(InvoiceParse.parseRightQR(scanState.rightText, r.encFlag)); }
       scanState.result = r;
-      scanState.cat = r.items.length ? S.cats[0] : '其他';
+      var known = S.sellers[r.seller];
+      if (known) { scanState.store = known.store; scanState.cat = known.cat; scanState.auto = true; }
+      else scanState.cat = r.items.length ? S.cats[0] : '其他';
       stopScan(true); render();
     }, 300);
   }).catch(function (e) { var h = $('#scanhint'); if (h) h.textContent = '無法開啟相機：' + e.message + '（請在手機設定允許相機權限）'; });
@@ -258,6 +321,7 @@ function saveScan() {
   var store = (scanState.store || '').trim();
   var cat = scanState.cat || (store ? catOf(store) : '其他');
   S.entries.push({ id: uid(), type: 'out', amount: r.total, cat: cat, item: r.items.map(function (i) { return i.name; }).join('、'), store: store, date: r.date, note: '', source: 'paper', invNo: r.invNo });
+  if (store && r.seller && r.seller !== '00000000') S.sellers[r.seller] = { store: store, cat: cat };
   persist(); toast('已存入帳本'); scanState = null; go('home');
 }
 
@@ -333,41 +397,160 @@ function commitCloud() {
 }
 
 // ---------- 分析 ----------
-var COLORS = ['#F27BB6', '#9CCBFF', '#3A78B8', '#FFB3D6', '#7A8597', '#B0306F', '#C9D2DC', '#5E9FE0'];
 function renderAnalysis() {
-  var now = new Date(), key = period === 'year' ? String(now.getFullYear()) : ym(today());
+  var m = selMonth(), year = m.slice(0, 4), isYear = period === 'year';
+  var key = isYear ? year : m;
   var outs = S.entries.filter(function (e) { return e.type === 'out' && e.date.indexOf(key) === 0; });
   var total = outs.reduce(function (a, e) { return a + e.amount; }, 0);
   var byCat = {}; outs.forEach(function (e) { byCat[e.cat] = (byCat[e.cat] || 0) + e.amount; });
-  var cats = Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; });
+  var cats = Object.keys(byCat).filter(function (c) { return byCat[c] > 0; }).sort(function (a, b) { return byCat[b] - byCat[a]; });
+  var pos = cats.reduce(function (a, c) { return a + byCat[c]; }, 0);
   var acc = 0, circles = '', legend = '';
-  cats.forEach(function (c, i) {
-    var p = byCat[c] / total * 100, col = COLORS[i % COLORS.length];
+  cats.forEach(function (c) {
+    var p = byCat[c] / pos * 100, col = catColor(c)[0];
     circles += '<circle cx="21" cy="21" r="15.915" fill="none" stroke="' + col + '" stroke-width="6" stroke-dasharray="' + p + ' ' + (100 - p) + '" stroke-dashoffset="' + (25 - acc) + '"/>';
     legend += '<div><span class="dot" style="background:' + col + '"></span><span class="grow">' + esc(c) + '</span><span class="meta">' + Math.round(p) + '%・' + money(byCat[c]) + '</span></div>';
     acc += p;
   });
-  // 近 6 個月
-  var months = [];
-  for (var k = 5; k >= 0; k--) { var d = new Date(now.getFullYear(), now.getMonth() - k, 1); months.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
-  var mv = months.map(function (m) { return S.entries.filter(function (e) { return e.type === 'out' && ym(e.date) === m; }).reduce(function (a, e) { return a + e.amount; }, 0); });
+  // 近 6 個月（含所選月份）
+  var end = addMonth(m, 0), cur = thisMonth();
+  if (addMonth(m, 5) <= cur) end = addMonth(m, 5); else end = cur;
+  var months = []; for (var k = 5; k >= 0; k--) months.push(addMonth(end, -k));
+  var mv = months.map(function (mm) { return S.entries.filter(function (e) { return e.type === 'out' && ym(e.date) === mm; }).reduce(function (a, e) { return a + e.amount; }, 0); });
   var max = Math.max.apply(null, mv.concat([1]));
-  var bars = months.map(function (m, i) {
-    return '<div><span>' + (mv[i] >= 1000 ? (mv[i] / 1000).toFixed(1) + 'k' : money(mv[i])) + '</span><div style="width:100%;border-radius:6px 6px 2px 2px;height:' + Math.max(2, Math.round(mv[i] / max * 84)) + 'px;background:' + (i === 5 ? '#F27BB6' : '#C4E1FF') + '"></div><span>' + parseInt(m.slice(5), 10) + '月</span></div>';
+  var bars = months.map(function (mm, i) {
+    var on = !isYear && mm === m;
+    return '<button class="' + (on ? 'on' : '') + '" aria-label="查看 ' + monthLabel(mm) + '" onclick="period=\'month\';curMonth=\'' + mm + '\';render()"><span>' + (mv[i] >= 1000 ? (mv[i] / 1000).toFixed(1) + 'k' : money(mv[i])) + '</span>' +
+      '<i style="height:' + Math.max(2, Math.round(Math.max(0, mv[i]) / max * 84)) + 'px;background:' + (on ? '#F27BB6' : '#C4E1FF') + '"></i><span>' + (+mm.slice(5)) + '月</span></button>';
   }).join('');
-  // 商店
   var bs = {}; outs.forEach(function (e) { if (e.store) { bs[e.store] = bs[e.store] || { n: 0, a: 0 }; bs[e.store].n++; bs[e.store].a += e.amount; } });
   var st = Object.keys(bs).sort(function (a, b) { return bs[b].a - bs[a].a; }).slice(0, 5);
-  var smax = st.length ? bs[st[0]].a : 1;
-  var stores = st.map(function (s) {
-    return '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + esc(s) + '</span><span class="meta">' + bs[s].n + ' 次・NT$ ' + money(bs[s].a) + '</span></div><div style="height:6px;background:var(--soft);border-radius:3px;margin-top:4px"><div style="height:6px;border-radius:3px;background:#F27BB6;width:' + (bs[s].a / smax * 100) + '%"></div></div></div>';
+  var smax = st.length ? Math.max(1, bs[st[0]].a) : 1;
+  var stores = st.map(function (x) {
+    return '<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>' + esc(x) + '</span><span class="meta">' + bs[x].n + ' 次・NT$ ' + money(bs[x].a) + '</span></div><div style="height:6px;background:var(--soft);border-radius:3px;margin-top:4px"><div style="height:6px;border-radius:3px;background:#F27BB6;width:' + Math.max(0, bs[x].a / smax * 100) + '%"></div></div></div>';
   }).join('');
-  return '<div class="hdr" style="padding-left:16px"><h1>消費分析</h1><div class="seg"><button class="' + (period === 'month' ? 'on' : '') + '" onclick="period=\'month\';render()">本月</button><button class="' + (period === 'year' ? 'on' : '') + '" onclick="period=\'year\';render()">今年</button></div></div>' +
-    (total ? '<div class="card" style="display:flex;gap:16px;align-items:center"><div style="position:relative;width:130px;height:130px;flex-shrink:0"><svg width="130" height="130" viewBox="0 0 42 42" role="img" aria-label="支出分類比例">' + circles + '</svg>' +
-      '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><span class="meta" style="font-size:11px">' + (period === 'year' ? '今年' : '本月') + '</span><b>' + money(total) + '</b></div></div><div class="legend">' + legend + '</div></div>'
-      : '<div class="card empty">這段期間還沒有支出紀錄</div>') +
-    '<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">近 6 個月支出</b><span class="meta">月平均 NT$ ' + money(mv.reduce(function (a, b) { return a + b; }, 0) / 6) + '</span></div><div class="bars" style="margin-top:12px">' + bars + '</div></div>' +
-    (stores ? '<div class="card"><b style="font-size:14px">最常消費的商店</b>' + stores + '</div>' : '') + nav();
+  var label = isYear ? year + ' 年' : (+m.slice(5, 7)) + ' 月';
+  var sw = isYear
+    ? '<div class="mswitch light"><button aria-label="前一年" onclick="shiftYear(-1)">' + ic('back', 20) + '</button><b>' + year + ' 年</b><button aria-label="下一年" onclick="shiftYear(1)"' + (year >= cur.slice(0, 4) ? ' disabled' : '') + '>' + ic('fwd', 20) + '</button></div>'
+    : monthSwitch('light');
+  return '<div class="hdr" style="padding-left:16px"><h1>消費分析</h1><div class="seg"><button class="' + (!isYear ? 'on' : '') + '" onclick="period=\'month\';render()">月</button><button class="' + (isYear ? 'on' : '') + '" onclick="period=\'year\';render()">年</button></div></div>' +
+    '<div style="margin:0 16px 10px">' + sw + '</div>' +
+    (pos > 0 ? '<div class="card" style="display:flex;gap:16px;align-items:center"><div style="position:relative;width:130px;height:130px;flex-shrink:0"><svg width="130" height="130" viewBox="0 0 42 42" role="img" aria-label="支出分類比例">' + circles + '</svg>' +
+      '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><span class="meta" style="font-size:11px">' + label + '</span><b>' + money(total) + '</b></div></div><div class="legend">' + legend + '</div></div>'
+      : '<div class="card empty">' + label + '還沒有支出紀錄</div>') +
+    '<div class="card"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">近 6 個月支出</b><span class="meta">點長條看該月</span></div><div class="bars" style="margin-top:12px">' + bars + '</div></div>' +
+    (stores ? '<div class="card"><b style="font-size:14px">' + label + '最常消費的商店</b>' + stores + '</div>' : '') + nav();
+}
+
+// ---------- 優惠資訊 ----------
+var DEAL_SITES = [
+  ['全聯福利中心', 'https://www.pxmart.com.tw/'], ['7-ELEVEN', 'https://www.7-11.com.tw/'], ['全家便利商店', 'https://www.family.com.tw/'],
+  ['家樂福', 'https://www.carrefour.com.tw/'], ['好市多 Costco', 'https://www.costco.com.tw/']
+];
+function renderDeals() {
+  return '<div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>優惠資訊</h1></div>' +
+    '<div class="card meta" style="line-height:1.7">點下方商店，會用瀏覽器打開官方網站查看最新優惠。之後的版本會加入每週自動整理的優惠清單。</div>' +
+    DEAL_SITES.map(function (d) {
+      return '<div class="row" onclick="location.href=\'' + d[1] + '\'"><div class="tag" style="background:var(--pink);color:var(--deep)">' + ic('tagic', 20) + '</div><div class="grow"><div class="name">' + esc(d[0]) + '</div><div class="meta">' + esc(d[1].replace(/^https:\/\/|\/$/g, '')) + '</div></div><span style="color:var(--muted)">' + ic('ext', 20) + '</span></div>';
+    }).join('') + nav();
+}
+
+// ---------- 計算機 ----------
+// 每一行：toks 算式、done 是否已按 =（按了才顯示結果）
+var calc = { lines: [], sel: null, fresh: false, pad: true, timer: null, longFired: false };
+function cEval(toks) {
+  var t = toks.slice(), i = 0;
+  function peek() { return t[i]; } function eat() { return t[i++]; }
+  function expr() { var v = term(); while (peek() === '+' || peek() === '-') { var o = eat(), r = term(); v = o === '+' ? v + r : v - r; } return v; }
+  function term() { var v = factor(); while (peek() === '×' || peek() === '÷') { var o = eat(), r = factor(); v = o === '×' ? v * r : v / r; } return v; }
+  function factor() {
+    if (peek() === '-') { eat(); return -factor(); }
+    var v;
+    if (peek() === '(') { eat(); v = expr(); if (peek() === ')') eat(); }
+    else { v = parseFloat(eat()); if (isNaN(v)) throw new Error('bad'); }
+    while (peek() === '%') { eat(); v = v / 100; }
+    return v;
+  }
+  var v = expr();
+  if (i < t.length || !isFinite(v)) throw new Error('bad');
+  return Math.round(v * 10000) / 10000;
+}
+function cRes(t) { try { return String(cEval(t)); } catch (e) { return ''; } }
+function cNum(s) { return /^[\d.]+$/.test(s); }
+function cOp(s) { return s && s.length === 1 && '+-×÷'.indexOf(s) >= 0; }
+function cScroll() { var d = $('.calc .disp'); if (d) d.scrollTop = d.scrollHeight; }
+function cRender() { render(); cScroll(); }
+function calcPick(li, ti) {
+  var sel = calc.sel;
+  if (sel && sel.li === li && sel.ti === ti) return calcFinish();
+  calc.lines[li].done = false; calc.sel = { li: li, ti: ti }; calc.fresh = true; cRender();
+}
+function calcFinish() { var L = calc.lines[calc.sel.li]; if (L && cRes(L.toks)) L.done = true; calc.sel = null; cRender(); }
+function calcEdit(k) {
+  var L = calc.lines[calc.sel.li], ti = calc.sel.ti, tok = L.toks[ti];
+  if (k === '=') return calcFinish();
+  if (cNum(tok) && /^[\d.]+$/.test(k)) { L.toks[ti] = calc.fresh ? (k === '00' ? '0' : k) : tok + k; calc.fresh = false; return cRender(); }
+  if (cNum(tok) && k === 'BS') { L.toks[ti] = tok.length > 1 ? tok.slice(0, -1) : '0'; calc.fresh = false; return cRender(); }
+  if (cOp(tok) && cOp(k)) { L.toks[ti] = k; cRender(); }
+}
+function calcKey(k) {
+  if (k === 'PAD') { calc.pad = !calc.pad; return cRender(); }
+  if (calc.sel) return calcEdit(k);
+  var lines = calc.lines, L = lines[lines.length - 1];
+  if (k === '=') { if (L && !L.done && cRes(L.toks)) { L.done = true; if (lines.length > 30) lines.shift(); cRender(); } return; }
+  if (!L || L.done) {
+    var prev = L && L.done ? cRes(L.toks) : '';
+    L = { toks: [], done: false };
+    if (cOp(k) && k !== '-' && prev) L.toks.push(prev);
+    lines.push(L);
+  }
+  var t = L.toks, last = t[t.length - 1];
+  if (/^[\d.]+$/.test(k)) { if (last && cNum(last)) t[t.length - 1] = last + k; else t.push(k === '00' ? '0' : k); }
+  else if (cOp(k) && cOp(last)) t[t.length - 1] = k;
+  else t.push(k);
+  cRender();
+}
+// ⌫：每按一下刪一個字（已算出結果的，先刪掉結果）
+function calcBackspace() {
+  if (calc.sel) return calcEdit('BS');
+  var L = calc.lines[calc.lines.length - 1];
+  if (!L) return;
+  if (L.done) { L.done = false; return cRender(); }
+  var t = L.toks, last = t[t.length - 1];
+  if (last && last.length > 1) t[t.length - 1] = last.slice(0, -1); else t.pop();
+  if (!t.length) calc.lines.pop();
+  cRender();
+}
+// 掃把：按一下清除最近一筆算式；長按全部清除
+function calcBroomDown(ev) {
+  if (ev) ev.preventDefault();
+  calc.longFired = false; clearTimeout(calc.timer);
+  calc.timer = setTimeout(function () { calc.longFired = true; calc.lines = []; calc.sel = null; cRender(); if (navigator.vibrate) navigator.vibrate(30); }, 600);
+}
+function calcBroomUp() { clearTimeout(calc.timer); if (calc.longFired) return; calc.lines.pop(); calc.sel = null; cRender(); }
+function calcBroomCancel() { clearTimeout(calc.timer); }
+function renderCalc() {
+  var sel = calc.sel, lastIdx = calc.lines.length - 1;
+  var disp = calc.lines.map(function (L, li) {
+    var toks = L.toks.map(function (tok, ti) {
+      var on = sel && sel.li === li && sel.ti === ti, tap = cNum(tok) || cOp(tok);
+      return '<button class="tk' + (on ? ' sel' : '') + '"' + (tap ? ' onclick="calcPick(' + li + ',' + ti + ')" aria-label="修改 ' + esc(tok) + '"' : '') + '>' + (tok === '-' ? '−' : esc(tok)) + '</button>';
+    }).join('');
+    return '<div class="line' + (li === lastIdx ? ' big' : '') + '"><div class="toks">' + toks + (L.done ? '<span class="eqs">=</span>' : '') + '</div>' + (L.done ? '<div class="res">' + esc(cRes(L.toks)) + '</div>' : '') + '</div>';
+  }).join('') || '<div class="line big"><div class="toks"><span class="tk">0</span></div></div>';
+  if (sel) { var tk = calc.lines[sel.li].toks[sel.ti]; disp += '<div class="ehint">' + (cNum(tk) ? '輸入新數字，按 = 算出結果' : '按 + − × ÷ 換符號，按 = 算出結果') + '</div>'; }
+  function k(key, cls, label, aria) { return '<button class="k ' + cls + '" aria-label="' + (aria || key) + '" onclick="calcKey(\'' + key + '\')">' + label + '</button>'; }
+  var pad = calc.pad ? '<div class="pad">' +
+    k('PAD', 'fn', ic('down', 24), '收起鍵盤') +
+    '<button class="k fn" aria-label="清除：按一下清除最近一筆，長按全部清除" onpointerdown="calcBroomDown(event)" onpointerup="calcBroomUp()" onpointerleave="calcBroomCancel()" oncontextmenu="return false">' + ic('broom', 24) + '</button>' +
+    '<button class="k fn" aria-label="刪除一個字" onclick="calcBackspace()">' + ic('bksp', 24) + '</button>' + k('÷', 'op', '÷') +
+    k('(', 'fn', '(') + k(')', 'fn', ')') + k('%', 'fn', '%') + k('×', 'op', '×') +
+    k('7', '', '7') + k('8', '', '8') + k('9', '', '9') + k('-', 'op', '−') +
+    k('4', '', '4') + k('5', '', '5') + k('6', '', '6') + k('+', 'op', '+') +
+    k('1', '', '1') + k('2', '', '2') + k('3', '', '3') + k('=', 'eq', '=') +
+    k('0', '', '0') + k('00', '', '00') + k('.', '', '.') + '</div>'
+    : '<div style="padding:10px 12px calc(18px + env(safe-area-inset-bottom))"><button class="btn ghost" onclick="calcKey(\'PAD\')">' + ic('up', 20) + '展開鍵盤</button></div>';
+  return '<div class="calc"><div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>計算機</h1></div><div class="disp">' + disp + '</div>' + pad + '</div>';
 }
 
 // ---------- 設定 ----------
@@ -411,12 +594,13 @@ $('#backupfile').addEventListener('change', function () {
 
 // ---------- 主迴圈 ----------
 function render() {
-  var html = { home: renderHome, add: renderAdd, scan: renderScan, cloud: renderCloud, analysis: renderAnalysis, settings: renderSettings }[view]();
+  var html = { home: renderHome, add: renderAdd, scan: renderScan, cloud: renderCloud, analysis: renderAnalysis, settings: renderSettings, deals: renderDeals, calc: renderCalc }[view]();
   $('#app').innerHTML = html;
 }
 // 系統返回鍵：回上一頁；首頁再按一次離開
 function handleBack() {
   if (view === 'cloud' && pending) { pending = null; render(); return; }
+  if (view === 'calc' && calc.sel) { calcFinish(); return; }
   if (view === 'scan' && scanState && scanState.result) { rescan(); return; }
   if (view === 'home') {
     var now = Date.now();
