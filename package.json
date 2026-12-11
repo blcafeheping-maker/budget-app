@@ -14,7 +14,6 @@
     "@capacitor/share": "^7.0.4",
     "jsqr": "^1.4.0",
     "@capacitor/app": "^7.1.0",
-    "@capacitor-community/screen-brightness": "7.0.0",
-    "cordova-plugin-inappbrowser": "6.0.0"
+    "@capacitor-community/screen-brightness": "7.0.0"
   }
 }
