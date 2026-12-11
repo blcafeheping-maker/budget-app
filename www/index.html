@@ -330,8 +330,7 @@ function saveScan() {
 }
 
 // ---------- 雲端發票 ----------
-var MOF_LOGIN = 'https://www.einvoice.nat.gov.tw/accounts/login/mw';
-var MOF_SEARCH = 'https://www.einvoice.nat.gov.tw/portal/btc/vehicle/btc201w/search';
+var MOF_URL = 'https://www.einvoice.nat.gov.tw/';
 function renderCloud() {
   var head = '<div class="hdr"><button class="iconbtn" aria-label="返回" onclick="go(\'home\')">' + ic('back') + '</button><h1>雲端發票匯入</h1></div>';
   if (pending) {
@@ -345,61 +344,22 @@ function renderCloud() {
       }).join('') + '</div><div class="pad"><button class="btn" onclick="commitCloud()">加入帳本（' + n + ' 筆，NT$ ' + money(total) + '）</button></div>' +
       '<div class="pad" style="padding-top:0"><button class="btn ghost" onclick="pending=null;render()">取消</button></div>';
   }
-  var steps = ['在 app 裡開啟財政部登入頁，自動填好手機號碼', '你輸入驗證碼和圖形驗證碼，按登入', '登入後到「載具發票查詢」按查詢、匯出，app 會自動接收檔案', '自動匯入、去除重複、分類，讓你確認'];
-  return head +
-    '<div class="card" style="padding:2px 16px"><label class="field"><span style="width:70px">手機號碼</span><input inputmode="tel" placeholder="09xxxxxxxx" value="' + esc(S.phone) + '" onchange="S.phone=this.value.replace(/\\D/g,\'\');persist()"></label>' +
-    '<label class="field"><span style="width:70px">手機條碼</span><input placeholder="/ABC+123" value="' + esc(S.carrier) + '" onchange="S.carrier=this.value.trim().toUpperCase();persist()"></label></div>' +
-    '<div class="meta" style="margin:-4px 20px 8px">手機號碼用來自動填入登入頁；手機條碼用在首頁的「發票載具」。</div>' +
-    '<div class="pad" style="padding-top:4px"><button class="btn" onclick="cloudLogin()">' + ic('lock', 20) + '登入財政部，下載消費明細</button></div>' +
-    '<div class="card"><b style="font-size:14px">按下後會這樣進行</b>' + steps.map(function (t, k) { return '<div style="display:flex;gap:10px;margin-top:10px;font-size:14px"><span style="width:22px;height:22px;border-radius:11px;background:var(--blue);color:#1F4E79;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + (k + 1) + '</span>' + t + '</div>'; }).join('') + '</div>' +
-    '<div class="meta" style="margin:0 20px">上次更新：' + (S.lastCloud || '尚未更新') + '</div>' +
+  return head + '<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div class="tag" style="background:var(--blue)">' + ic('cloud') + '</div><div class="grow">' +
+    '<label class="meta" for="carrier">手機條碼載具</label><input id="carrier" style="border:0;outline:none;font-size:15px;font-weight:700;width:100%;background:transparent" placeholder="/ABC+123" value="' + esc(S.carrier) + '" onchange="S.carrier=this.value.trim().toUpperCase();persist()">' +
+    '<div class="meta">上次更新：' + (S.lastCloud || '尚未更新') + '</div></div></div>' +
+    '<button class="btn" onclick="cloudUpdate()">' + ic('cloud', 20) + '雲端發票更新</button></div>' +
+    '<div class="card meta" style="line-height:1.7">按「雲端發票更新」後：<br>1. 開啟財政部電子發票平台，用手機條碼和驗證碼登入<br>2. 到「載具消費明細」查詢並下載 CSV<br>3. 回到這裡，選剛下載的 CSV 檔，就會自動去除重複並分類</div>' +
     '<div class="pad"><button class="btn ghost" onclick="$(\'#csvfile\').click()">直接選擇 CSV 檔匯入</button></div>' + nav();
 }
-
-// ---- app 內開啟財政部網頁：自動填手機號碼、接收匯出的 CSV ----
-var IAB = null;
-function cloudLogin() {
-  var open = window.cordova && window.cordova.InAppBrowser && window.cordova.InAppBrowser.open;
-  if (!open) { toast('這個功能要在手機 app 裡使用'); return; }
-  var sentToSearch = false, seenLogin = false;
-  IAB = open(MOF_LOGIN, '_blank', 'location=yes,hideurlbar=no,zoom=no,footer=no,toolbarcolor=#FFECF5,closebuttoncaption=完成,closebuttoncolor=#4A1430,navigationbuttoncolor=#4A1430');
-  IAB.addEventListener('loadstop', function (ev) {
-    var url = (ev && ev.url) || '';
-    // 先看過登入頁、之後離開登入頁（= 登入完成），才帶到「載具發票查詢」
-    if (url.indexOf('/accounts/login') >= 0) seenLogin = true;
-    if (seenLogin && !sentToSearch && url.indexOf('/accounts/') < 0 && !/oauth|login_challenge|consent/i.test(url) && url.indexOf('btc201w') < 0 && url.indexOf('einvoice.nat.gov.tw') >= 0) {
-      sentToSearch = true;
-      IAB.executeScript({ code: 'location.href=' + JSON.stringify(MOF_SEARCH) });
-      return;
-    }
-    if (url.indexOf('/accounts/login') < 0 || !S.phone) return;
-    // 登入頁出現時自動填手機號碼（頁面可能晚一點才畫出欄位，所以會重試幾秒）
-    IAB.executeScript({ code: '(function(p){var n=0;var t=setInterval(function(){n++;var q=Array.prototype.slice.call(document.querySelectorAll(\'input[type=tel],input[name*=mobile i],input[id*=mobile i],input[name*=phone i],input[id*=phone i],input[placeholder*="手機"],input[aria-label*="手機"]\'));if(!q.length){var ls=document.querySelectorAll("label");for(var j=0;j<ls.length;j++){if(ls[j].textContent.indexOf("手機號碼")>=0){var x=ls[j].htmlFor?document.getElementById(ls[j].htmlFor):ls[j].querySelector("input");if(x)q.push(x);}}}for(var i=0;i<q.length;i++){var el=q[i];if(el.value)continue;var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(el,p);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));}if(q.length||n>20)clearInterval(t);},500);})(' + JSON.stringify(S.phone) + ')' });
-  });
-  IAB.addEventListener('download', function (e) { grabDownload(e.url); });
-  IAB.addEventListener('exit', function () { IAB = null; });
+function cloudUpdate() {
+  if (S.carrier && navigator.clipboard) navigator.clipboard.writeText(S.carrier).catch(function () {});
+  location.href = MOF_URL;
+  setTimeout(function () { toast(S.carrier ? '已複製手機條碼，登入後下載 CSV 再回來' : '登入後下載 CSV 再回來'); }, 300);
+  cloudUpdate.waiting = true;
 }
-// 在財政部頁面裡讀取剛匯出的檔案（帶著登入狀態），轉成 base64 傳回 app
-function grabDownload(url) {
-  if (!IAB) return;
-  toast('正在接收消費明細…');
-  IAB.executeScript({ code: '(function(u){window.__bgt=null;fetch(u,{credentials:"include"}).then(function(r){return r.arrayBuffer();}).then(function(b){var a=new Uint8Array(b),s="";for(var i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));window.__bgt=btoa(s);}).catch(function(e){window.__bgt="ERR:"+e;});})(' + JSON.stringify(url) + ')' });
-  var tries = 0;
-  var poll = setInterval(function () {
-    if (!IAB || ++tries > 40) { clearInterval(poll); if (tries > 40) toast('接收逾時，請改用「直接選擇 CSV 檔匯入」'); return; }
-    IAB.executeScript({ code: 'window.__bgt' }, function (res) {
-      var v = res && res[0];
-      if (!v) return;
-      clearInterval(poll);
-      if (String(v).indexOf('ERR:') === 0) { toast('無法接收檔案，請改用「直接選擇 CSV 檔匯入」'); return; }
-      var bin = atob(v), buf = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-      if (IAB) IAB.close();
-      if (view !== 'cloud') go('cloud');
-      importCSV(buf);
-    });
-  }, 500);
-}
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && cloudUpdate.waiting && view === 'cloud' && !pending) { cloudUpdate.waiting = false; setTimeout(function () { if (confirm('下載好 CSV 了嗎？現在選擇檔案匯入')) $('#csvfile').click(); }, 400); }
+});
 function importCSV(buf) {
   var text = new TextDecoder('utf-8').decode(buf);
   if (text.indexOf('�') >= 0) { try { text = new TextDecoder('big5').decode(buf); } catch (e) {} }
