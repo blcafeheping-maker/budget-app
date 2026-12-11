@@ -66,6 +66,7 @@ h2 small{font-size:13px;font-weight:400;color:var(--deep)}
 /* 月份切換 */
 .mswitch{display:flex;align-items:center;justify-content:center;gap:12px}
 .mswitch button{width:44px;height:44px;border-radius:22px;border:0;background:rgba(255,255,255,.75);color:var(--dark);display:flex;align-items:center;justify-content:center}
+.mswitch button{touch-action:none;-webkit-user-select:none;user-select:none}
 .mswitch button:disabled{opacity:.35}
 .mswitch b{font-size:17px;min-width:124px;text-align:center}
 .mswitch.light button{background:#fff;border:1px solid var(--line)}
@@ -157,10 +158,29 @@ function monthLabel(m) { return m.slice(0, 4) + ' 年 ' + (+m.slice(5, 7)) + ' �
 function selMonth() { return curMonth || thisMonth(); }
 function shiftMonth(n) { var m = addMonth(selMonth(), n); if (m > thisMonth()) return; curMonth = m; render(); }
 function shiftYear(n) { var y = +selMonth().slice(0, 4) + n; if (y > +thisMonth().slice(0, 4)) return; var m = y + selMonth().slice(4); if (m > thisMonth()) m = thisMonth(); curMonth = m; render(); }
+// 月份箭頭：按一下切換一次；按住 0.4 秒後連續切換，放開就停
+var hold = { t: null, i: null };
+function holdStep(kind, dir) {
+  var before = selMonth();
+  if (kind === 'y') shiftYear(dir); else shiftMonth(dir);
+  if (selMonth() === before) holdEnd();          // 到頭了（不能超過本月）
+}
+function holdStart(kind, dir, ev) {
+  if (ev) ev.preventDefault();
+  holdEnd();
+  holdStep(kind, dir);
+  hold.t = setTimeout(function () { hold.i = setInterval(function () { holdStep(kind, dir); }, 150); }, 400);
+}
+function holdEnd() { clearTimeout(hold.t); clearInterval(hold.i); hold.t = hold.i = null; }
+// 畫面重畫後原本的按鈕會被換掉，所以放開手指的事件掛在整個頁面上
+['pointerup', 'pointercancel', 'blur'].forEach(function (n) { window.addEventListener(n, holdEnd); });
+document.addEventListener('visibilitychange', holdEnd);
+function arrowBtn(kind, dir, label, icon, disabled) {
+  return '<button aria-label="' + label + '（按住連續切換）" onpointerdown="holdStart(\'' + kind + '\',' + dir + ',event)" oncontextmenu="return false"' + (disabled ? ' disabled' : '') + '>' + ic(icon, 20) + '</button>';
+}
 function monthSwitch(cls) {
   var m = selMonth(), atEnd = m >= thisMonth();
-  return '<div class="mswitch ' + (cls || '') + '"><button aria-label="上個月" onclick="shiftMonth(-1)">' + ic('back', 20) + '</button><b>' + monthLabel(m) + '</b>' +
-    '<button aria-label="下個月" onclick="shiftMonth(1)"' + (atEnd ? ' disabled' : '') + '>' + ic('fwd', 20) + '</button></div>';
+  return '<div class="mswitch ' + (cls || '') + '">' + arrowBtn('m', -1, '上個月', 'back') + '<b>' + monthLabel(m) + '</b>' + arrowBtn('m', 1, '下個月', 'fwd', atEnd) + '</div>';
 }
 var ICON = {
   fwd: '<path d="M9 5l7 7-7 7"/>', barcode: '<path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', tagic: '<path d="M20 12 12 20 4 12V4h8z"/><circle cx="8.5" cy="8.5" r="1.5"/>',
@@ -437,7 +457,7 @@ function renderAnalysis() {
   }).join('');
   var label = isYear ? year + ' 年' : (+m.slice(5, 7)) + ' 月';
   var sw = isYear
-    ? '<div class="mswitch light"><button aria-label="前一年" onclick="shiftYear(-1)">' + ic('back', 20) + '</button><b>' + year + ' 年</b><button aria-label="下一年" onclick="shiftYear(1)"' + (year >= cur.slice(0, 4) ? ' disabled' : '') + '>' + ic('fwd', 20) + '</button></div>'
+    ? '<div class="mswitch light">' + arrowBtn('y', -1, '前一年', 'back') + '<b>' + year + ' 年</b>' + arrowBtn('y', 1, '下一年', 'fwd', year >= cur.slice(0, 4)) + '</div>'
     : monthSwitch('light');
   return '<div class="hdr" style="padding-left:16px"><h1>消費分析</h1><div class="seg"><button class="' + (!isYear ? 'on' : '') + '" onclick="period=\'month\';render()">月</button><button class="' + (isYear ? 'on' : '') + '" onclick="period=\'year\';render()">年</button></div></div>' +
     '<div style="margin:0 16px 10px">' + sw + '</div>' +
@@ -526,18 +546,22 @@ function cNum(s) { return /^[\d.]+$/.test(s); }
 function cOp(s) { return s && s.length === 1 && '+-×÷'.indexOf(s) >= 0; }
 function cScroll() { var d = $('.calc .disp'); if (d) d.scrollTop = d.scrollHeight; }
 function cRender() { render(); cScroll(); }
+// 修改舊算式時：保持目前捲動位置，不跳到最底
+function cRenderKeep() { var d = $('.calc .disp'), top = d ? d.scrollTop : 0; render(); d = $('.calc .disp'); if (d) d.scrollTop = top; }
+// 數字加千分位（只影響顯示）：整數部分每三位一個逗號，小數照打的顯示
+function cGroup(s) { if (!/^[\d.]+$/.test(s)) return s; var p = s.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return p.join('.'); }
 function calcPick(li, ti) {
   var sel = calc.sel;
   if (sel && sel.li === li && sel.ti === ti) return calcFinish();
-  calc.lines[li].done = false; calc.sel = { li: li, ti: ti }; calc.fresh = true; cRender();
+  calc.sel = { li: li, ti: ti }; calc.fresh = true; cRenderKeep();   // 結果保留，邊改邊更新
 }
-function calcFinish() { var L = calc.lines[calc.sel.li]; if (L && cRes(L.toks)) L.done = true; calc.sel = null; cRender(); }
+function calcFinish() { calc.sel = null; cRenderKeep(); }
 function calcEdit(k) {
   var L = calc.lines[calc.sel.li], ti = calc.sel.ti, tok = L.toks[ti];
   if (k === '=') return calcFinish();
-  if (cNum(tok) && /^[\d.]+$/.test(k)) { L.toks[ti] = calc.fresh ? (k === '00' ? '0' : k) : tok + k; calc.fresh = false; return cRender(); }
-  if (cNum(tok) && k === 'BS') { L.toks[ti] = tok.length > 1 ? tok.slice(0, -1) : '0'; calc.fresh = false; return cRender(); }
-  if (cOp(tok) && cOp(k)) { L.toks[ti] = k; cRender(); }
+  if (cNum(tok) && /^[\d.]+$/.test(k)) { L.toks[ti] = calc.fresh ? (k === '00' ? '0' : k) : tok + k; calc.fresh = false; return cRenderKeep(); }
+  if (cNum(tok) && k === 'BS') { L.toks[ti] = tok.length > 1 ? tok.slice(0, -1) : '0'; calc.fresh = false; return cRenderKeep(); }
+  if (cOp(tok) && cOp(k)) { L.toks[ti] = k; cRenderKeep(); }
 }
 function calcKey(k) {
   if (k === 'PAD') { calc.pad = !calc.pad; return cRender(); }
@@ -580,11 +604,11 @@ function renderCalc() {
   var disp = calc.lines.map(function (L, li) {
     var toks = L.toks.map(function (tok, ti) {
       var on = sel && sel.li === li && sel.ti === ti, tap = cNum(tok) || cOp(tok);
-      return '<button class="tk' + (on ? ' sel' : '') + '"' + (tap ? ' onclick="calcPick(' + li + ',' + ti + ')" aria-label="修改 ' + esc(tok) + '"' : '') + '>' + (tok === '-' ? '−' : esc(tok)) + '</button>';
+      return '<button class="tk' + (on ? ' sel' : '') + '"' + (tap ? ' onclick="calcPick(' + li + ',' + ti + ')" aria-label="修改 ' + esc(tok) + '"' : '') + '>' + (tok === '-' ? '−' : esc(cGroup(tok))) + '</button>';
     }).join('');
-    return '<div class="line' + (li === lastIdx ? ' big' : '') + '"><div class="toks">' + toks + (L.done ? '<span class="eqs">=</span>' : '') + '</div>' + (L.done ? '<div class="res">' + esc(cFmt(cRes(L.toks))) + '</div>' : '') + '</div>';
+    return '<div class="line' + (li === lastIdx ? ' big' : '') + '"><div class="toks">' + toks + (L.done ? '<span class="eqs">=</span>' : '') + '</div>' + (L.done ? '<div class="res">' + esc(cRes(L.toks) ? cFmt(cRes(L.toks)) : '—') + '</div>' : '') + '</div>';
   }).join('') || '<div class="line big"><div class="toks"><span class="tk">0</span></div></div>';
-  if (sel) { var tk = calc.lines[sel.li].toks[sel.ti]; disp += '<div class="ehint">' + (cNum(tk) ? '輸入新數字，按 = 算出結果' : '按 + − × ÷ 換符號，按 = 算出結果') + '</div>'; }
+  if (sel) { var tk = calc.lines[sel.li].toks[sel.ti]; disp += '<div class="ehint">' + (cNum(tk) ? '輸入新數字，結果會即時更新；按 = 完成' : '按 + − × ÷ 換符號，結果會即時更新；按 = 完成') + '</div>'; }
   function k(key, cls, label, aria) { return '<button class="k ' + cls + '" aria-label="' + (aria || key) + '" onclick="calcKey(\'' + key + '\')">' + label + '</button>'; }
   var pad = calc.pad ? '<div class="pad">' +
     k('PAD', 'fn', ic('down', 24), '收起鍵盤') +
